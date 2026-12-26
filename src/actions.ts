@@ -96,7 +96,7 @@ function childUri(box: Sandbox, dir: string, name: string): vscode.Uri {
   return fileUri(box.id, `${dir.replace(/\/$/, '')}/${name}`, box.region);
 }
 
-async function pollUntil<T>(fn: () => Promise<T>, done: (v: T) => boolean, opts: { intervalMs?: number; timeoutMs?: number; token?: vscode.CancellationToken } = {}): Promise<T> {
+export async function pollUntil<T>(fn: () => Promise<T>, done: (v: T) => boolean, opts: { intervalMs?: number; timeoutMs?: number; token?: vscode.CancellationToken } = {}): Promise<T> {
   const interval = opts.intervalMs ?? 2000;
   const end = Date.now() + (opts.timeoutMs ?? 120_000);
   for (;;) {

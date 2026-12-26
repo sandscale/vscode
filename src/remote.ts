@@ -1,11 +1,11 @@
 // Copyright 2026 Neural Inverse
 // SPDX-License-Identifier: Apache-2.0
 
-// Open a workspace (or a build host lease's host) in a new window over Remote SSH, with no manual
-// SSH setup. The pieces are the server's: the workspace's SSH relay (GET .../workspaces/{id}/ssh,
-// a WebSocket that only the workspace's owner opens, re-checked while it lasts), a 10-minute SSH
+// Open a workspace, a sandbox or a build host lease's host in a new window over Remote SSH, with no
+// manual SSH setup. The pieces are the server's: the SSH relay (GET .../workspaces/{id}/ssh or
+// .../sandbox/instances/{id}/ssh/connect, a WebSocket re-checked while it lasts), a short-lived SSH
 // certificate for a key made on this machine (POST .../ssh/certificate, or the lease's own), and
-// the host key the workspace's agent published, which is pinned. The extension writes one managed
+// the host key Sandscale answers, which is pinned. The extension writes one managed
 // block of ~/.ssh/config whose ProxyCommand runs a small relay script; the script reaches Sandscale
 // only through this window (127.0.0.1, a per-window secret in a file only this user can read), so
 // no Sandscale token is ever on disk.
@@ -19,24 +19,32 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type WebSocket from 'ws';
 import { openSocket } from './websocket';
+import { carry } from './ports/forward';
 import type { Sandscale } from '@sandscale/sdk';
 import type { App } from './app';
 import { guarded } from './commands';
-import { errorLine, type Node } from './model';
-import { aliasFor, proxyCommand, upsertHost } from './sshconfig';
+import { errorLine, present, type Node } from './model';
+import { boxGone } from './run/runner';
+import { aliasFor, parseBlock, proxyCommand, removeHosts, upsertHost } from './sshconfig';
 
 type Raw = Record<string, unknown>;
 
-/** A host to connect to: a workspace, or the workspace of a lease's host with the lease's certificate. */
-export interface Target {
-  kind: 'workspace' | 'lease';
-  /** The workspace's id (for a lease, its host's workspace). */
-  workspaceId: string;
-  /** The lease's id, for a lease. */
-  leaseId?: string;
-  name: string;
-  region?: string;
+/** A host to connect to: a workspace, a sandbox, or the workspace of a lease's host with the lease's certificate. */
+export type Target = { name: string; region?: string } & (
+  | { kind: 'workspace'; workspaceId: string }
+  | { kind: 'lease'; workspaceId: string; leaseId: string }
+  | { kind: 'sandbox'; sandboxId: string }
+);
+
+/** The id the relay knows a host by. */
+export function hostId(t: Target): string {
+  return t.kind === 'sandbox' ? t.sandboxId : t.kind === 'lease' ? t.leaseId : t.workspaceId;
 }
+
+/** The subprotocol of a sandbox's SSH relay. */
+export const SANDBOX_SSH = 'keystone-ssh.v1';
+/** A sandbox's host entry is dropped from the SSH configuration once it was not used for this long. */
+const STALE_MS = 24 * 3_600_000;
 
 /** The Remote SSH extensions of the editors this extension runs in. */
 const REMOTE_SSH = ['ms-vscode-remote.remote-ssh', 'anysphere.remote-ssh', 'jeanp413.open-remote-ssh', 'codeium.windsurf-remote-openssh'];
@@ -53,10 +61,10 @@ export function remoteSshFor(appName: string): string {
 /** The steps to open a host in a window by hand, when the extension cannot be installed from here. */
 export function remoteSshSteps(appName: string, extensionId: string): string {
   return [
-    '# Open a Sandscale workspace in a new window',
+    '# Open a Sandscale workspace or sandbox in a new window',
     '',
     `1. Open the Extensions view in ${appName} and install ${extensionId} (Remote SSH).`,
-    '2. Run "Open in a New Window (Remote SSH)" on the workspace again. Sandscale then writes the host to ~/.ssh/config (after asking once) and opens it.',
+    '2. Run "Sandscale: Open in VS Code..." again. Sandscale then writes the host to ~/.ssh/config (after asking once) and opens it.',
     '',
     'You can use the workspace without Remote SSH: "Open Terminal in Workspace" runs ssh in a terminal of this window.',
     '',
@@ -101,8 +109,22 @@ export class SshBroker {
     private readonly log: (line: string) => void,
   ) {}
 
+  /** One file per window: a second window must not take over the hosts of the first. */
   get file(): string {
-    return path.join(this.dir, 'relay.json');
+    return path.join(this.dir, `relay-${process.pid}.json`);
+  }
+
+  /** Removes the files of windows that are gone without having cleaned up. */
+  private async sweep(): Promise<void> {
+    for (const f of await fs.readdir(this.dir).catch(() => [] as string[])) {
+      const pid = Number(/^relay-(\d+)\.json$/.exec(f)?.[1]);
+      if (!pid || pid === process.pid) continue;
+      try {
+        process.kill(pid, 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ESRCH') await fs.rm(path.join(this.dir, f), { force: true });
+      }
+    }
   }
 
   /** Starts the listener once and writes its address and secret for the script (0600). */
@@ -117,21 +139,29 @@ export class SshBroker {
     this.server = server;
     const port = (server.address() as { port: number }).port;
     await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+    await this.sweep();
     await fs.writeFile(this.file, JSON.stringify({ port, secret: this.secret }), { mode: 0o600 });
     await fs.chmod(this.file, 0o600).catch(() => undefined);
-    // Certificates last 10 minutes: keep the ones of hosts opened from here fresh for reconnects.
+    // Certificates last minutes: keep the ones of hosts opened from here fresh for reconnects.
     this.refresher = setInterval(() => void this.refreshAll(), 4 * 60_000);
+    this.refresher.unref();
   }
 
   /** Remembers a host opened from this window (the relay serves only these). */
   allow(t: Target): void {
-    this.targets.set(`${t.kind}:${t.kind === 'lease' ? t.leaseId : t.workspaceId}`, t);
+    this.targets.set(`${t.kind}:${hostId(t)}`, t);
   }
 
-  private async refreshAll(): Promise<void> {
+  async refreshAll(): Promise<void> {
     const client = this.client();
     if (!client) return;
-    for (const t of this.targets.values()) await this.certify(client, t).catch((e: unknown) => this.log(`ssh certificate for ${t.name}: ${errorLine(e)}`));
+    for (const [key, t] of this.targets) {
+      await this.certify(client, t).catch((e: unknown) => {
+        this.log(`ssh certificate for ${t.name}: ${errorLine(e)}`);
+        // It ended: there is nothing left to keep a certificate for.
+        if (t.kind === 'sandbox' && boxGone(e)) this.targets.delete(key);
+      });
+    }
   }
 
   async accept(socket: Socket): Promise<void> {
@@ -181,16 +211,10 @@ export class SshBroker {
     }
     socket.write('OK\n');
     if (first.rest.length) ws.send(first.rest);
-    socket.on('data', (d: Buffer) => ws.send(d));
-    socket.resume();
-    ws.on('message', (data: WebSocket.RawData) => socket.write(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer)));
     ws.on('close', (_code, reason) => {
       if (reason.length) this.log(`ssh relay for ${target.name} closed: ${reason.toString('utf8')}`);
-      socket.end();
     });
-    ws.on('error', () => socket.destroy());
-    socket.on('close', () => ws.close());
-    socket.on('error', () => ws.close());
+    carry(socket, ws, { onEnd: () => undefined });
   }
 
   dispose(): void {
@@ -200,10 +224,12 @@ export class SshBroker {
   }
 }
 
-/** Opens the workspace's SSH relay WebSocket as the signed-in person. */
+/** Opens the host's SSH relay WebSocket as the signed-in person, not reading yet (the host may speak first). */
 export async function openRelay(client: Sandscale, t: Target, token: string): Promise<WebSocket> {
+  const region = t.region ? { region: t.region } : {};
+  if (t.kind === 'sandbox') return openSocket(client, { path: `/api/v1/sandbox/instances/${encodeURIComponent(t.sandboxId)}/ssh/connect`, token, protocol: SANDBOX_SSH, ...region }, true);
   const path = `/api/v1/orgs/${encodeURIComponent(client.transport.requireOrg())}/workspaces/${encodeURIComponent(t.workspaceId)}/ssh`;
-  return openSocket(client, { path, token, ...(t.region ? { region: t.region } : {}) });
+  return openSocket(client, { path, token, ...region }, true);
 }
 
 /** The host key as `type base64` when it is a public key of a kind ssh accepts, else undefined. */
@@ -255,7 +281,7 @@ export class RemoteOpener {
   }
 
   private keyDir(t: Target): string {
-    return path.join(this.root, t.workspaceId.replace(/[^A-Za-z0-9_-]/g, ''));
+    return path.join(this.root, (t.kind === 'sandbox' ? `box-${t.sandboxId}` : t.workspaceId).replace(/[^A-Za-z0-9_-]/g, ''));
   }
 
   /** The key of this host, made on first use with ssh-keygen; it never leaves this machine. */
@@ -278,7 +304,11 @@ export class RemoteOpener {
     const region = t.region ? { region: t.region } : {};
     let certificate: string;
     let principals: string[];
-    if (t.kind === 'lease' && t.leaseId) {
+    if (t.kind === 'sandbox') {
+      const c = await client.sandboxes.sshCertificate(t.sandboxId, publicKey, region);
+      certificate = c.certificate;
+      principals = [c.user];
+    } else if (t.kind === 'lease') {
       const c = await client.buildHosts.sshCertificate(t.leaseId, publicKey, region);
       certificate = c.certificate;
       principals = c.principals;
@@ -306,7 +336,7 @@ export class RemoteOpener {
   async offerRemoteSsh(): Promise<void> {
     const id = remoteSshFor(vscode.env.appName);
     const choice = await vscode.window.showWarningMessage(
-      `Opening a workspace in this window needs a Remote SSH extension, and ${vscode.env.appName} has none installed.`,
+      `Opening it in a new window needs a Remote SSH extension, and ${vscode.env.appName} has none installed.`,
       'Install Remote SSH',
       'Show the Steps',
     );
@@ -325,12 +355,16 @@ export class RemoteOpener {
     }
   }
 
-  /**
-   * Gets the host's key and certificate and writes its entry to ~/.ssh/config (asking once before the
-   * first change of that file). Returns the alias, the Linux user and, for a workspace, its folder.
-   */
-  async prepare(t: Target): Promise<{ alias: string; user: string; folder: string } | undefined> {
-    const client = this.app.requireClient();
+  /** The host key of a sandbox; a refusal (the SSH policy, another person's sandbox) is the server's. */
+  private async sandboxKey(client: Sandscale, t: Target & { kind: 'sandbox' }): Promise<string> {
+    const info = await client.sandboxes.sshInfo(t.sandboxId, t.region ? { region: t.region } : {});
+    const key = validHostKey(info.knownHosts.trim().split(/\s+/).slice(1).join(' '));
+    if (!key) throw new Error('Sandscale answered no SSH host key for the sandbox.');
+    return key;
+  }
+
+  /** The host key a workspace's agent published, waited for when it has only just started. */
+  private async workspaceKey(client: Sandscale, t: Target & { workspaceId: string }): Promise<string> {
     const region = t.region ? { region: t.region } : {};
     const readKey = async (): Promise<string | undefined> => {
       try {
@@ -346,20 +380,29 @@ export class RemoteOpener {
         throw e;
       }
     };
-    const hostKey = await pollHostKey(readKey, {
+    return pollHostKey(readKey, {
       wait: (run) =>
         vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Waiting for ${t.name} to be ready for SSH`, cancellable: true }, (_p, token) => run(() => token.isCancellationRequested)),
     });
+  }
+
+  /**
+   * Gets the host's key and certificate and writes its entry to ~/.ssh/config (asking once before the
+   * first change of that file). Returns the alias, the Linux user and, for a workspace, its folder.
+   */
+  async prepare(t: Target): Promise<{ alias: string; user: string; folder: string } | undefined> {
+    const client = this.app.requireClient();
+    const hostKey = t.kind === 'sandbox' ? await this.sandboxKey(client, t) : await this.workspaceKey(client, t);
     const user = await this.certify(client, t);
     if (!user) throw new Error('Sandscale gave no user for the certificate.');
-    const alias = aliasFor(t.kind === 'lease' ? 'lease' : 'ws', t.name, t.workspaceId);
+    const alias = t.kind === 'sandbox' ? aliasFor('box', t.name, t.sandboxId) : aliasFor(t.kind === 'lease' ? 'lease' : 'ws', t.name, t.workspaceId);
     const k = await this.key(t);
     const knownHosts = path.join(this.keyDir(t), 'known_hosts');
     await fs.writeFile(knownHosts, `${alias} ${hostKey}\n`, { mode: 0o600 });
     await this.broker.start();
     this.broker.allow(t);
     const script = vscode.Uri.joinPath(this.app.context.extensionUri, 'dist', 'sshproxy.js').fsPath;
-    const command = proxyCommand(process.platform, process.execPath, script, this.broker.file, t.kind, t.kind === 'lease' ? (t.leaseId ?? '') : t.workspaceId, t.region ?? '');
+    const command = proxyCommand(process.platform, process.execPath, script, this.broker.file, t.kind, hostId(t), t.region ?? '');
     const configPath = path.join(os.homedir(), '.ssh', 'config');
     let current = '';
     try {
@@ -367,7 +410,8 @@ export class RemoteOpener {
     } catch {
       current = '';
     }
-    const next = upsertHost(current, { alias, user, identityFile: k.priv, certificateFile: k.cert, knownHostsFile: knownHosts, proxyCommand: command });
+    const stale = t.kind === 'sandbox' ? await this.staleBoxes(current) : [];
+    const next = upsertHost(removeHosts(current, stale), { alias, user, identityFile: k.priv, certificateFile: k.cert, knownHostsFile: knownHosts, proxyCommand: command });
     if (next !== current) {
       const first = !current.includes('# >>> sandscale');
       if (first) {
@@ -382,8 +426,26 @@ export class RemoteOpener {
       await fs.mkdir(path.dirname(configPath), { recursive: true, mode: 0o700 });
       await fs.writeFile(configPath, next, { mode: 0o600 });
     }
-    const folder = t.kind === 'workspace' ? await this.folderOf(client, t) : `/home/${user}`;
+    const folder = t.kind === 'sandbox' ? '/workspace' : t.kind === 'workspace' ? await this.folderOf(client, t) : `/home/${user}`;
     return { alias, user, folder };
+  }
+
+  /**
+   * Sandboxes are short-lived, so their entries go again: the ones whose certificate was not renewed
+   * for a day (an open window renews it every few minutes), with the key and certificate kept here.
+   */
+  private async staleBoxes(config: string): Promise<string[]> {
+    const stale: string[] = [];
+    for (const [alias, text] of parseBlock(config)) {
+      const at = alias.startsWith('sandscale-box-') ? /^ *CertificateFile "(.+)"$/m.exec(text)?.[1]?.replace(/%%/g, '%') : undefined;
+      if (!at) continue;
+      const dir = path.dirname(at);
+      const used = await fs.stat(at).then((x) => x.mtimeMs, () => 0);
+      if (Date.now() - used < STALE_MS) continue;
+      stale.push(alias);
+      if (path.dirname(dir) === this.root) await fs.rm(dir, { recursive: true, force: true });
+    }
+    return stale;
   }
 
   /** Opens the host in a new window over Remote SSH. */
@@ -405,7 +467,7 @@ export class RemoteOpener {
     term.show();
   }
 
-  private async folderOf(client: Sandscale, t: Target): Promise<string> {
+  private async folderOf(client: Sandscale, t: Target & { workspaceId: string }): Promise<string> {
     try {
       const info = await client.workspaces.connectInfo(t.workspaceId, t.region ? { region: t.region } : {});
       if (info.folder && info.folder.startsWith('/')) return info.folder;
@@ -422,13 +484,13 @@ export class RemoteOpener {
 
 export function targetOf(node: Node): Target | undefined {
   if (node.kind === 'workspace') return { kind: 'workspace', workspaceId: node.ws.id, name: node.ws.name || node.ws.id, ...(node.ws.region ? { region: node.ws.region } : {}) };
+  if (node.kind === 'sandbox') return { kind: 'sandbox', sandboxId: node.box.id, name: present(node).label, ...(node.box.region ? { region: node.box.region } : {}) };
   if (node.kind === 'lease' && node.lease.workspaceId)
     return { kind: 'lease', workspaceId: node.lease.workspaceId, leaseId: node.lease.id, name: node.lease.purpose || node.lease.id, ...(node.lease.region ? { region: node.lease.region } : {}) };
   return undefined;
 }
 
-export function registerRemote(app: App): vscode.Disposable[] {
-  const opener = new RemoteOpener(app);
+export function registerRemote(app: App, opener: RemoteOpener): vscode.Disposable[] {
   return [
     opener,
     vscode.commands.registerCommand(
