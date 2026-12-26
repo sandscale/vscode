@@ -420,7 +420,7 @@ function presentNode(node: Node, now: number): Presentation {
       };
     case 'command': {
       const c = node.command;
-      const line = c.command.length >= 3 && c.command[0] === 'sh' && c.command[1] === '-c' ? (c.command[2] ?? '') : c.command.join(' ');
+      const line = c.command.length >= 3 && c.command[0] === 'sh' && /^-l?c$/.test(c.command[1] ?? '') ? (c.command[2] ?? '') : c.command.join(' ');
       return {
         label: line.length > 60 ? `${line.slice(0, 59)}…` : line || c.runId,
         description: c.exitCode !== undefined ? `exit ${c.exitCode}` : c.status,

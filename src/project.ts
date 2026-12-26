@@ -8,21 +8,32 @@
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { IgnoreRules, expandBraces } from './run/ignore';
 
-/** Files never uploaded: environment files, keys and credentials, whatever the folder holds. */
+/**
+ * Files never uploaded: environment files, keys and credentials, whatever the folder holds. A floor:
+ * no setting, ignore file or "!" pattern takes a file off this list. .env.example, .env.sample and
+ * .env.template are templates of the real thing and go up.
+ */
 const DENY: RegExp[] = [
-  /(^|\/)\.env($|\.)/i,
+  /(^|\/)\.env($|\.(?!(example|sample|template)$))/i,
+  /\.env$/i,
   /(^|\/)\.envrc$/i,
-  /\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg)$/i,
+  /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg)$/i,
   /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i,
-  /(^|\/)\.(npmrc|pypirc|netrc|git-credentials|dockercfg)$/i,
+  /(^|\/)\.(npmrc|pypirc|netrc|git-credentials|dockercfg|vault-token|pgpass|my\.cnf|boto|terraformrc)$/i,
   /(^|\/)\.docker\/config\.json$/i,
-  /(^|\/)\.aws\//i,
-  /(^|\/)\.ssh\//i,
-  /(^|\/)credentials(\.json)?$/i,
-  /(^|\/)secrets?\.(json|ya?ml|toml)$/i,
+  /(^|\/)\.(aws|ssh|gnupg)\//i,
+  /(^|\/)\.kube\/config$/i,
+  /(^|\/)kubeconfig(\.[^/]*)?$|\.kubeconfig$/i,
+  /(^|\/)\.config\/gcloud\//i,
+  /(^|\/)(application_default_credentials\.json|gcloud[^/]*(credentials|key)[^/]*\.json|(access_tokens|credentials)\.db)$/i,
+  /(^|\/)service[-_]?account[^/]*\.json$/i,
+  /(^|\/)credentials(\.json|\.toml|\.tfrc\.json)?$/i,
+  /(^|\/)(application-)?secrets?\.(json|ya?ml|toml)$/i,
+  /(^|\/)application-secrets\.[^/]+$/i,
   /\.tfstate(\.backup)?$/i,
-  /(^|\/)terraform\.tfvars$/i,
+  /\.tfvars(\.json)?$/i,
 ];
 /** Folders never walked when the folder is not a git repository. */
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build', '.next', '.gradle', '.idea', '.vscode-test', 'vendor', '.terraform']);
@@ -41,6 +52,17 @@ export interface Candidate {
   size: number;
   /** Modification time, ms (0 when unknown). */
   mtimeMs?: number;
+  /** Permission bits. */
+  mode?: number;
+}
+
+/** Why a file of the folder stays here although it is not a key file and not too large. */
+export type LeftOutBy = 'git' | 'sandscaleignore' | 'setting' | 'folder';
+
+export interface LeftOut {
+  /** The path; a directory ends with a slash. */
+  rel: string;
+  by: LeftOutBy;
 }
 
 export interface Selection {
@@ -49,11 +71,18 @@ export interface Selection {
   skippedLarge: string[];
   /** True when the caps cut the list short. */
   truncated: boolean;
+  /** The files the caps cut off. */
+  overCap: string[];
+  /** Ignored files and directories (the first MAX_LISTED). */
+  ignored: LeftOut[];
 }
+
+/** How many ignored names are kept to show. */
+const MAX_LISTED = 2000;
 
 /** Applies the deny list and the caps to candidate files (sorted, relative, forward slashes). */
 export function select(candidates: Candidate[]): Selection {
-  const out: Selection = { files: [], skippedSecret: [], skippedLarge: [], truncated: false };
+  const out: Selection = { files: [], skippedSecret: [], skippedLarge: [], truncated: false, overCap: [], ignored: [] };
   let total = 0;
   for (const c of [...candidates].sort((a, b) => a.rel.localeCompare(b.rel))) {
     if (c.rel.split('/').some((seg) => seg === '..' || seg === '')) continue;
@@ -67,6 +96,7 @@ export function select(candidates: Candidate[]): Selection {
     }
     if (out.files.length >= MAX_FILES || total + c.size > MAX_BYTES) {
       out.truncated = true;
+      out.overCap.push(c.rel);
       continue;
     }
     total += c.size;
@@ -81,45 +111,111 @@ export function git(cwd: string, args: string[]): Promise<string> {
   });
 }
 
-async function walk(root: string, dir: string, out: Candidate[]): Promise<void> {
-  if (out.length > MAX_FILES * 2) return;
-  for (const entry of await fs.readdir(path.join(root, dir), { withFileTypes: true })) {
+interface Walk {
+  out: Candidate[];
+  rules: IgnoreRules;
+  ignored: LeftOut[];
+}
+
+/** The first bytes of an ignore file (a larger one is cut: it is not a list anyone wrote). */
+async function readIgnore(file: string): Promise<string | undefined> {
+  try {
+    const st = await fs.lstat(file);
+    if (!st.isFile() || st.size > 1024 * 1024) return undefined;
+    return await fs.readFile(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+async function walk(root: string, dir: string, w: Walk): Promise<void> {
+  if (w.out.length > MAX_FILES * 2) return;
+  const entries = await fs.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => []);
+  if (entries.some((e) => e.name === '.gitignore')) {
+    const text = await readIgnore(path.join(root, dir, '.gitignore'));
+    if (text !== undefined) w.rules.add(dir, text);
+  }
+  for (const entry of entries) {
     const rel = dir ? `${dir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) await walk(root, rel, out);
+      if (SKIP_DIRS.has(entry.name)) {
+        if (entry.name !== '.git') w.ignored.push({ rel: `${rel}/`, by: 'folder' });
+      } else if (w.rules.ignores(rel, true)) w.ignored.push({ rel: `${rel}/`, by: 'git' });
+      else await walk(root, rel, w);
     } else if (entry.isFile()) {
-      const st = await fs.stat(path.join(root, rel));
-      out.push({ rel, size: st.size, mtimeMs: st.mtimeMs });
+      if (w.rules.ignores(rel)) {
+        w.ignored.push({ rel, by: 'git' });
+        continue;
+      }
+      const st = await fs.stat(path.join(root, rel)).catch(() => undefined);
+      if (st) w.out.push({ rel, size: st.size, mtimeMs: st.mtimeMs, mode: st.mode & 0o777 });
     }
   }
 }
 
+export interface ListOptions {
+  /** Globs of the sandscale.sync.exclude setting. */
+  exclude?: readonly string[];
+  /** Also list what git ignores, to show it (a second git call). */
+  explain?: boolean;
+}
+
 /**
  * The folder's files to upload: what git tracks plus untracked files it does not ignore in a git
- * repository, otherwise a walk that skips dependency and build folders. Links are not followed.
+ * repository, otherwise a walk that follows the .gitignore files and skips dependency and build
+ * folders. .sandscaleignore files and the sandscale.sync.exclude setting leave out more. Links are
+ * not followed.
  */
-export async function listFolder(root: string, only?: (rel: string) => boolean): Promise<Selection> {
+export async function listFolder(root: string, only?: (rel: string) => boolean, options: ListOptions = {}): Promise<Selection> {
   let rels: string[] | undefined;
   try {
     rels = (await git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0').filter(Boolean);
   } catch {
     rels = undefined;
   }
-  const candidates: Candidate[] = [];
+  let candidates: Candidate[] = [];
+  let ignored: LeftOut[] = [];
   if (rels) {
-    for (const rel of rels) {
+    for (const rel of new Set(rels)) {
       if (only && !only(rel)) continue;
       try {
         const st = await fs.lstat(path.join(root, rel));
-        if (st.isFile()) candidates.push({ rel, size: st.size, mtimeMs: st.mtimeMs });
+        if (st.isFile()) candidates.push({ rel, size: st.size, mtimeMs: st.mtimeMs, mode: st.mode & 0o777 });
       } catch {
         // deleted in the work tree
       }
     }
+    if (options.explain) {
+      const names = await git(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).catch(() => '');
+      ignored = names.split('\0').filter(Boolean).map((rel) => ({ rel, by: 'git' as const }));
+    }
   } else {
-    await walk(root, '', candidates);
+    const w: Walk = { out: candidates, rules: new IgnoreRules(), ignored };
+    await walk(root, '', w);
   }
-  return select(only ? candidates.filter((c) => only(c.rel)) : candidates);
+  if (only) candidates = candidates.filter((c) => only(c.rel));
+  // What only Sandscale leaves out: these rules never bring anything back.
+  const own = new IgnoreRules();
+  for (const c of candidates.filter((x) => path.posix.basename(x.rel) === '.sandscaleignore')) {
+    const text = await readIgnore(path.join(root, c.rel));
+    if (text !== undefined) own.add(path.posix.dirname(c.rel) === '.' ? '' : path.posix.dirname(c.rel), text);
+  }
+  const setting = new IgnoreRules();
+  setting.add('', (options.exclude ?? []).filter((g) => typeof g === 'string').flatMap(expandBraces).join('\n'));
+  const secret = ignored.filter((i) => denied(i.rel)).map((i) => i.rel);
+  if (!own.empty || !setting.empty) {
+    candidates = candidates.filter((c) => {
+      if (denied(c.rel)) return true;
+      const by = own.ignores(c.rel) ? ('sandscaleignore' as const) : setting.ignores(c.rel) ? ('setting' as const) : undefined;
+      if (by) ignored.push({ rel: c.rel, by });
+      return !by;
+    });
+  }
+  const out = select(candidates);
+  // A key file git ignores too is named as a key file: that is the reason that never changes.
+  out.skippedSecret.push(...secret.filter((s) => !out.skippedSecret.includes(s)));
+  out.ignored = ignored.filter((i) => !denied(i.rel)).slice(0, MAX_LISTED);
+  return out;
 }
 
 /** A repository address as source connections list it: host/owner/name, lower case, no .git. */

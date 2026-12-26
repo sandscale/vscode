@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as vscode from 'vscode';
-import type { Sandscale } from '@sandscale/sdk';
+import type { Sandbox, Sandscale } from '@sandscale/sdk';
 import { makeClient } from './client';
 import { Session } from './session';
 import { ResourcesProvider } from './tree';
 import { checkOrigin } from './urls';
 import { readNotices, statusText, signedOutStatus, toastWorthy, markRead, type Notice } from './status';
 import { errorLine, explain, type Node } from './model';
+import { connectionLost } from './run/follow';
+import { boxStatus } from './run/status';
 
 export interface Settings {
   apiUrl: string;
@@ -21,6 +23,8 @@ export interface Settings {
   template: string;
   keepSandbox: boolean;
   refreshSeconds: number;
+  idleMinutes: number;
+  syncExclude: string[];
 }
 
 export function readSettings(): Settings {
@@ -36,7 +40,14 @@ export function readSettings(): Settings {
     template: c.get<string>('template', ''),
     keepSandbox: c.get<boolean>('keepSandbox', true),
     refreshSeconds: Math.max(15, c.get<number>('refreshSeconds', 60)),
+    idleMinutes: Math.min(1440, Math.max(5, Math.round(Number(c.get<number>('idleMinutes', 30)) || 30))),
+    syncExclude: globs(c.get<unknown>('sync.exclude', [])),
   };
+}
+
+/** The sandscale.sync.exclude setting: at most 200 patterns, anything that is not text left out. */
+function globs(v: unknown): string[] {
+  return (Array.isArray(v) ? v : []).filter((g): g is string => typeof g === 'string' && g !== '').slice(0, 200);
 }
 
 /**
@@ -69,6 +80,12 @@ export class App implements vscode.Disposable {
   private clientCache?: Sandscale;
   /** Set by the MCP provider: tells the editor the offered servers changed. */
   mcpChanged?: () => void;
+  /** Set by Run in Sandscale: the open folder's sandbox. */
+  folderBox?: (client: Sandscale) => Promise<Sandbox | undefined>;
+  /** The folder's sandbox as last read, for the click on the status bar. */
+  shownBox?: Sandbox;
+  private soon?: ReturnType<typeof setTimeout>;
+  private offline = false;
   private timer?: ReturnType<typeof setInterval>;
   private notices: Notice[] = [];
   private readonly seen = new Set<string>();
@@ -146,6 +163,10 @@ export class App implements vscode.Disposable {
     } else {
       if (this.timer) clearInterval(this.timer);
       this.timer = undefined;
+      if (this.soon) clearTimeout(this.soon);
+      this.shownBox = undefined;
+      this.offline = false;
+      this.statusItem.color = undefined;
       const s = signedOutStatus();
       this.statusItem.command = 'sandscale.signIn';
       this.statusItem.text = s.text;
@@ -183,14 +204,32 @@ export class App implements vscode.Disposable {
     const client = this.client();
     if (!client) return;
     try {
-      const [caps, notices] = await Promise.all([client.capabilities(), readNotices(client).catch(() => this.notices)]);
+      const [caps, notices, box] = await Promise.all([client.capabilities(), readNotices(client).catch(() => this.notices), this.folderBox?.(client).catch(() => undefined)]);
+      if (this.client() !== client) return;
       this.notices = notices;
+      if (this.offline) this.log('Sandscale can be reached again.');
+      this.offline = false;
       const s = statusText(caps, notices.length);
-      this.statusItem.text = s.text;
-      this.statusItem.tooltip = `${s.tooltip}\nSigned in as ${this.session.user?.email ?? ''}`;
+      const b = box ? boxStatus(box) : undefined;
+      this.shownBox = b ? box : undefined;
+      this.statusItem.command = b ? 'sandscale.showFolderBox' : 'sandscale.resources.focus';
+      this.statusItem.color = undefined;
+      this.statusItem.text = b ? `${s.text}${s.text.includes(': ') ? ', ' : ': '}${b.suffix}` : s.text;
+      this.statusItem.tooltip = `${b ? `${b.tooltip}\n\n` : ''}${s.tooltip}\nSigned in as ${this.session.user?.email ?? ''}`;
+      if (this.soon) clearTimeout(this.soon);
+      this.soon = b?.again !== undefined && b.again < 24 * 3_600_000 ? setTimeout(() => void this.refreshStatus(), b.again) : undefined;
       for (const n of toastWorthy(notices, this.seen)) void this.toast(client, n);
       for (const n of notices) this.seen.add(n.id);
     } catch (e) {
+      if (connectionLost(e)) {
+        // One quiet state and one line, however long it lasts; the next refresh tries again.
+        if (!this.offline) this.log(`Sandscale cannot be reached (${errorLine(e)}). Everything local works as always; this keeps trying quietly.`);
+        this.offline = true;
+        this.statusItem.text = '$(cloud) Sandscale: offline';
+        this.statusItem.color = new vscode.ThemeColor('disabledForeground');
+        this.statusItem.tooltip = 'Sandscale cannot be reached. Your files, tasks and tests here work as always.';
+        return;
+      }
       this.statusItem.text = '$(cloud) Sandscale $(warning)';
       this.statusItem.tooltip = `Sandscale: ${errorLine(e)}`;
     }
@@ -210,6 +249,7 @@ export class App implements vscode.Disposable {
 
   dispose(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.soon) clearTimeout(this.soon);
     for (const d of this.disposables) d.dispose();
   }
 }

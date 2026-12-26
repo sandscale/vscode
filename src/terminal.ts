@@ -125,13 +125,34 @@ export class OutputTerminal implements vscode.Pseudoterminal {
   private buffer: string[] = [];
   private opened = false;
   private ended = false;
-  /** Called when the person closes the terminal or presses Ctrl+C. */
-  onCancel?: () => void;
+  private stopped = false;
+  private cancel?: () => void;
+  /** Set: once the run ended, "r" runs it again in this terminal. */
+  onRerun?: () => void;
+  /** Called once when the editor shows the terminal. */
+  onOpen?: () => void;
+
+  /** `task`: the editor runs this terminal for a task, which ends with the exit code by itself. */
+  constructor(private readonly task = false) {}
+
+  /** Called when the person closes the terminal or presses Ctrl+C; at once when they already did. */
+  set onCancel(fn: (() => void) | undefined) {
+    this.cancel = fn;
+    if (this.stopped) fn?.();
+  }
+
+  private stop(): void {
+    this.stopped = true;
+    this.cancel?.();
+  }
 
   open(): void {
     this.opened = true;
     for (const b of this.buffer) this.writeEmitter.fire(b);
     this.buffer = [];
+    const first = this.onOpen;
+    this.onOpen = undefined;
+    first?.();
   }
 
   write(text: string): void {
@@ -144,22 +165,36 @@ export class OutputTerminal implements vscode.Pseudoterminal {
     this.write(`${text}\n`);
   }
 
-  /** Ends the run: the exit code line stays; the terminal closes on the next key. */
-  end(code: number): void {
+  /** Ends the run: the exit code line stays; the terminal closes on the next key (a task's ends now). */
+  end(code: number, more: { took?: string; stopped?: boolean } = {}): void {
     this.ended = true;
-    this.line(code === 0 ? `\x1b[32m[exit code 0]\x1b[0m` : `\x1b[31m[exit code ${code}]\x1b[0m`);
-    this.line('\x1b[2mPress any key to close this terminal.\x1b[0m');
+    const time = more.took ? `\x1b[2m in ${more.took}\x1b[0m` : '';
+    this.line(code === 0 ? `\x1b[32m[exit code 0]\x1b[0m${time}` : `\x1b[31m[${more.stopped ? 'stopped, ' : ''}exit code ${code}]\x1b[0m${time}`);
+    if (this.task) {
+      this.closeEmitter.fire(code);
+      return;
+    }
+    this.line(`\x1b[2m${this.onRerun ? 'Press r to run again, any other key to close this terminal.' : 'Press any key to close this terminal.'}\x1b[0m`);
   }
 
   handleInput(data: string): void {
     if (this.ended) {
+      if (this.task) return;
+      if (this.onRerun && data.toLowerCase() === 'r') {
+        this.ended = false;
+        this.stopped = false;
+        this.cancel = undefined;
+        this.line('');
+        this.onRerun();
+        return;
+      }
       this.closeEmitter.fire();
       return;
     }
-    if (data === '\x03') this.onCancel?.();
+    if (data === '\x03') this.stop();
   }
 
   close(): void {
-    if (!this.ended) this.onCancel?.();
+    if (!this.ended) this.stop();
   }
 }
