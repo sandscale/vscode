@@ -83,6 +83,13 @@ export class Position {
   ) {}
 }
 
+export class Range {
+  constructor(
+    readonly start: Position,
+    readonly end: Position,
+  ) {}
+}
+
 export class Location {
   constructor(
     readonly uri: Uri,

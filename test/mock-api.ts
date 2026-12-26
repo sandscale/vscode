@@ -497,8 +497,17 @@ export class MockSandscale {
     if (p === '/api/v1/sandbox/launch-options')
       return this.json(res, 200, {
         can_start: true,
-        size: { max_cpu: 8, max_mem_mb: 16384, default_cpu: 2, default_mem_mb: 2048 },
-        ttl: { max_seconds: 86400, default_seconds: 3600 },
+        size: { max_cpu: 8, max_mem_mb: 16384, max_disk_mb: 102400, default_cpu: 2, default_mem_mb: 2048, cpu_choices: [1, 2, 4, 8], mem_mb_choices: [1024, 2048, 4096, 8192, 16384], disk_mb_choices: [10240, 20480, 51200], included_disk_mb: 10240 },
+        network: {
+          default: 'none',
+          options: [
+            { available: true, value: 'none', label: 'No network', description: 'The sandbox cannot reach any network.' },
+            { available: true, value: 'allowlist', label: 'Allowlist', description: 'Package registries and the hosts you allow.' },
+            { available: true, value: 'full', label: 'Open web', description: 'Any public host on ports 80 and 443.' },
+          ],
+        },
+        name: { max_length: 64 },
+        ttl: { max_seconds: 86400, default_seconds: 3600, choices: [{ label: '1 hour', seconds: 3600 }, { label: '4 hours', seconds: 14400 }] },
         templates: [
           { id: 'builtin:python', startable: true, description: 'Python 3.12, pip, uv' },
           { id: 'builtin:node', startable: true, description: 'Node.js 22, npm, pnpm' },
@@ -507,6 +516,7 @@ export class MockSandscale {
         ],
         features: {},
       });
+    if (p === '/api/v1/network/presets') return this.json(res, 200, { presets: [{ name: 'npm', hosts: ['registry.npmjs.org'] }, { name: 'pypi', hosts: ['pypi.org'] }] });
     if (p === '/api/v1/sandbox/quota') return this.json(res, 200, { plan: 'pro', plan_name: 'Pro', max_instances: 30, active_instances: this.sandboxes.filter((s) => s.status === 'running').length });
     if (p === '/api/v1/sandscale/usage') return this.json(res, 200, { limits: { vcpu_seconds: 300 * 3600 }, vcpu_seconds_used: 257.5 * 3600, vcpu_seconds_left: 42.5 * 3600, period: { resets_at: '2027-01-01T00:00:00Z' } });
     if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/ssh\/certificate$/.test(p)) {

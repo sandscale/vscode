@@ -61,6 +61,8 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
   lastSandboxCount = 0;
   /** Whether the last reads showed something running or changing, so a slow refresh is worth it. */
   live = false;
+  /** Set by the project defaults: the offer to save what a sandbox was started with; never throws. */
+  offerFor: (boxId: string) => Promise<Node[]> = async () => [];
   /** Set by the forwarded ports: what a sandbox's group shows. */
   portsOf: (boxId: string) => { forwards: ForwardView[]; listening: number[] } = () => ({ forwards: [], listening: [] });
   /** The groups shown, as the view knows them, so one can be read again on its own. */
@@ -164,6 +166,7 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
             { kind: 'group', group: 'ports', box: node.box },
             { kind: 'group', group: 'commands', box: node.box },
             { kind: 'group', group: 'processes', box: node.box },
+            ...(await this.offerFor(node.box.id)),
           ];
         case 'group':
           return await this.guard(`${node.group} of ${node.box.id}`, () => this.group(client, node), node);

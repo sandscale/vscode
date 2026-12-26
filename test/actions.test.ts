@@ -149,9 +149,11 @@ describe('create wizards', () => {
     assert.match(t[1]?.description ?? '', /needs 2 GB/);
   });
   it('builds the create request from the answers, leaving defaults to the server', () => {
-    const o = boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: 'none', timeoutSeconds: 0, env: {}, vaultEnv: [] });
+    const o = boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: '', timeoutSeconds: 0, env: {}, vaultEnv: [] });
     assert.deepEqual(o, { template: 'builtin:node', metadata: { started_from: 'vscode' } });
     const full = boxOptions({ template: 'builtin:node', cpu: 4, memMb: 4096, diskMb: 20480, network: 'allowlist', timeoutSeconds: 7200, name: 'dev', env: { A: '1' }, vaultEnv: [{ name: 'KEY', path: 'secret/app/key', field: 'value' }], region: 'eu1' });
+    // A chosen `none` is sent: left out, the person's own default applies, which may be wider.
+    assert.equal(boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: 'none', timeoutSeconds: 0, env: {}, vaultEnv: [] }).network, 'none');
     assert.equal(full.cpuCount, 4);
     assert.equal(full.memoryMb, 4096);
     assert.equal(full.diskMb, 20480);
