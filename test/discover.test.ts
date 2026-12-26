@@ -207,6 +207,18 @@ describe('the reports the runners write', () => {
     assert.match(r.files.get('tests/test_broken.py')?.error ?? '', /nothere/);
   });
 
+  it('go before 1.27, which does not mark its error lines: the failure, not what was logged before it', () => {
+    const where = w('calc/calc_test.go', 'text/text_test.go');
+    const old = fixture('go.jsonl').replace(/,"OutputType":"[a-z]+"/g, '');
+    assert.ok(!old.includes('OutputType'));
+    assert.deepEqual(parseReport('go', old, where, 'example.com/demo'), parseReport('go', fixture('go.jsonl'), where, 'example.com/demo'));
+    const line = (...said: string[]) =>
+      parseReport('go', [...said.map((o) => JSON.stringify({ Action: 'output', Package: 'x', Test: 'T', Output: `${o}\n` })), '{"Action":"fail","Package":"x","Test":"T"}'].join('\n'), w('a_test.go'), 'x').cases[0]?.at?.line;
+    assert.equal(line('    a_test.go:3: about to start', '    a_test.go:5: the end is missing'), 5);
+    assert.equal(line('    a_test.go:3: got 1, want 2', '    a_test.go:5: done'), 3);
+    assert.equal(line('    a_test.go:3: about to start', 'panic: boom', 'goroutine 7 [running]:', '\t/usr/local/go/src/testing/testing.go:1 +0x1', '\t/workspace/a_test.go:9 +0x1'), 9);
+  });
+
   it('go: subtests, lines, and a package that does not build', () => {
     const r = parseReport('go', fixture('go.jsonl'), w('calc/calc_test.go', 'text/text_test.go'), 'example.com/demo');
     const f = by(r.cases, 'TestFails');

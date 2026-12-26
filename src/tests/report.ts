@@ -315,7 +315,7 @@ export function goReport(source: string, w: Where, module = ''): Report {
     }
     const failed = e.Action === 'fail';
     const all = lines.all.join('');
-    const at = failed ? (goLine(lines.errors.join(''), dir, w.workdir) ?? goLine(all, dir, w.workdir)) : undefined;
+    const at = failed ? (goLine(lines.errors.join(''), dir, w.workdir) ?? goLine(failing(all), dir, w.workdir) ?? goLine(all, dir, w.workdir)) : undefined;
     out.cases.push({
       file: dir,
       path: test.split('/'),
@@ -329,6 +329,17 @@ export function goReport(source: string, w: Where, module = ''): Report {
 }
 
 const dedent = (s: string) => s.replace(/^ {4}/gm, '');
+
+/**
+ * The part of a test's output to look for its failure in, for go before 1.27, which does not say what is an
+ * error and what t.Log wrote: the panic, else the first message that reads like a failure, else the last one.
+ */
+function failing(output: string): string {
+  const panic = output.search(/^panic: /m);
+  if (panic >= 0) return output.slice(panic);
+  const messages = output.split(/^(?=[ \t]*[^\s:][^:\n]*\.go:\d+:)/m).filter((m) => /^[ \t]*[^\s:][^:\n]*\.go:\d+:/.test(m));
+  return messages.find((m) => /\b(want(ed)?|expect(ed)?|got|Error Trace)\b/i.test(m)) ?? messages.at(-1) ?? '';
+}
 
 /** "calc_test.go:17: message" of a test, "calc/calc_test.go:5:31: message" of a build, or a panic's stack. */
 function goLine(output: string, dir: string, workdir: string): At | undefined {
