@@ -118,6 +118,7 @@ export const env = {} as any;
 
 export const tasks = {} as any;
 export const debug = {} as any;
+export const extensions = {} as any;
 
 export class ShellExecution {
   commandLine?: string;

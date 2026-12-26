@@ -13,7 +13,8 @@ import { RUN_SCHEME, SandboxDocuments } from './documents';
 import { FILE_SCHEME, SandboxFileSystem } from './fs';
 import { checkOrigin } from './urls';
 import { registerRunHere, Runner } from './run';
-import { registerRemote } from './remote';
+import { registerRemote, RemoteOpener } from './remote';
+import { registerOpen } from './open/ui';
 import { registerDefaults } from './defaults/ui';
 import { registerPorts, type Ports } from './ports/ui';
 import { registerConnect } from './connect/ui';
@@ -59,6 +60,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const documents = new SandboxDocuments(() => app?.client());
   const runner = new Runner(app);
   const a = app;
+  const opener = new RemoteOpener(app);
   a.folderBox = (client) => runner.folderBox(client);
   const forwarded = registerPorts(app, runner);
   ports = forwarded.ports;
@@ -74,7 +76,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ...defaults.disposables,
     ...registerActions(app, runner, defaults.project),
     ...registerRunHere(app, runner),
-    ...registerRemote(app),
+    ...registerRemote(app, opener),
+    registerOpen(app, opener),
     ...registerConnect(context, { mcpUrl: () => checkOrigin(readSettings().mcpUrl, 'sandscale.mcpUrl', true), log: (line) => app?.log(line) }),
   );
   registerMcpProvider(context, app);

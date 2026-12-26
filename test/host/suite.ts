@@ -41,6 +41,14 @@ async function runTask(task: vscode.Task): Promise<number | undefined> {
   return code;
 }
 
+/** Opens the list of Open in VS Code..., gives it time to fill, and closes it as Escape does. */
+async function lookAtOpen(ms: number): Promise<void> {
+  const over = vscode.commands.executeCommand('sandscale.openInEditor');
+  await new Promise((r) => setTimeout(r, ms));
+  await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+  await over;
+}
+
 async function runLaunch(folder: vscode.WorkspaceFolder, program: string): Promise<void> {
   let over = false;
   const d = vscode.debug.onDidTerminateDebugSession((s) => {
@@ -148,6 +156,7 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
     assert.equal(await runTask(by('remote ref')), 1, `${how}: a Sandscale task fails, it does not hang`);
     assert.equal(await runTask(by('remote serve')), 1, `${how}: so does one with ports`);
     await runLaunch(folder, 'echo launched');
+    await lookAtOpen(1500);
     await projectDefaults(folder, 'cancel');
     await new Promise((r) => setTimeout(r, 500));
     assert.deepEqual(shown, [], `${how}: nothing pops up`);
@@ -188,6 +197,11 @@ export async function run(): Promise<void> {
   assert.deepEqual(shown, [], 'starting shows no message');
   assert.ok((ext.packageJSON.contributes.debuggers as { type: string }[]).some((d) => d.type === 'sandscale'));
   assert.ok((ext.packageJSON.contributes.taskDefinitions as { type: string }[]).some((d) => d.type === 'sandscale'));
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.openInEditor']) assert.ok(registered.has(c), c);
+
+  // Signed out, the list of Open in VS Code... says so itself: no message, and closing it ends the command.
+  await lookAtOpen(500);
+  assert.deepEqual(shown, []);
   for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.saveProjectDefaults', 'sandscale.showProjectDefaults', 'sandscale.useProjectNetwork']) assert.ok(registered.has(c), c);
 
   // Signed out, a command that needs the account must not throw to the caller.

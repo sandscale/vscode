@@ -348,6 +348,12 @@
         "icon": "$(remote)"
       },
       {
+        "command": "sandscale.openInEditor",
+        "title": "Open in VS Code...",
+        "category": "Sandscale",
+        "icon": "$(remote)"
+      },
+      {
         "command": "sandscale.renewLease",
         "title": "Add time",
         "category": "Sandscale",
@@ -922,6 +928,11 @@
           "command": "sandscale.openRemote",
           "when": "view == sandscale.resources && viewItem =~ /\\bremote\\b/",
           "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.openRemote",
+          "when": "view == sandscale.resources && viewItem =~ /\\bremotebox\\b/",
+          "group": "1_open@9"
         },
         {
           "command": "sandscale.workspaceTerminal",

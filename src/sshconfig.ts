@@ -3,7 +3,7 @@
 
 // The SSH configuration the extension writes for Remote SSH: one managed block in ~/.ssh/config
 // (only that block is ever changed; the rest of the file stays byte for byte), one host per
-// workspace or lease host, pinned to the host key Sandscale published, with a key that never
+// workspace, sandbox or lease host, pinned to the host key Sandscale published, with a key that never
 // leaves this machine and a short-lived certificate. Pure functions; the writing is in remote.ts.
 
 export const BEGIN = '# >>> sandscale (managed by the Sandscale extension, do not edit) >>>';
@@ -18,9 +18,13 @@ export interface HostEntry {
   proxyCommand: string;
 }
 
-/** A host alias from a name: lower case letters, digits and dashes, prefixed `sandscale-`. */
-export function aliasFor(kind: 'ws' | 'lease', name: string, id: string): string {
+/**
+ * A host alias from a name: lower case letters, digits and dashes, prefixed `sandscale-`. A sandbox's
+ * carries the start of its id too: names of sandboxes come back often.
+ */
+export function aliasFor(kind: 'ws' | 'lease' | 'box', name: string, id: string): string {
   const clean = name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  if (kind === 'box') return ['sandscale-box', clean, id.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12)].filter(Boolean).join('-');
   return `sandscale-${kind}-${clean || id.toLowerCase().replace(/[^a-z0-9-]+/g, '').slice(0, 24)}`;
 }
 
@@ -32,7 +36,7 @@ export function sshQuote(value: string): string {
 
 export function renderHost(e: HostEntry): string {
   if (!/^sandscale-[a-z0-9-]+$/.test(e.alias)) throw new Error(`not a Sandscale host alias: ${e.alias}`);
-  if (!/^[a-z_][a-z0-9_.-]*$/i.test(e.user)) throw new Error('the workspace user name is not a plain Linux user name');
+  if (!/^[a-z_][a-z0-9_.-]*$/i.test(e.user)) throw new Error('the user name is not a plain Linux user name');
   return [
     `Host ${e.alias}`,
     `  HostName ${e.alias}`,
@@ -62,6 +66,17 @@ export function parseBlock(config: string): Map<string, string> {
   return hosts;
 }
 
+function renderBlock(hosts: Map<string, string>): string {
+  return [BEGIN, ...[...hosts.values()].map((h) => `${h}\n`), END].join('\n');
+}
+
+/** The configuration without these hosts of the managed block; everything else unchanged. */
+export function removeHosts(config: string, aliases: readonly string[]): string {
+  const hosts = parseBlock(config);
+  if (!aliases.filter((a) => hosts.delete(a)).length) return config;
+  return `${config.slice(0, config.indexOf(BEGIN))}${renderBlock(hosts)}${config.slice(config.indexOf(END) + END.length)}`;
+}
+
 /**
  * The configuration with `entry` set in the managed block (added, or replacing the host of the same
  * alias), everything outside the block unchanged. A file with a broken block (an end without a
@@ -73,7 +88,7 @@ export function upsertHost(config: string, entry: HostEntry): string {
   if (begins !== ends || begins > 1) throw new Error('~/.ssh/config has a damaged Sandscale block; remove it and try again');
   const hosts = parseBlock(config);
   hosts.set(entry.alias, renderHost(entry));
-  const block = [BEGIN, ...[...hosts.values()].map((h) => `${h}\n`), END].join('\n');
+  const block = renderBlock(hosts);
   if (begins === 0) {
     const sep = config === '' || config.endsWith('\n\n') ? '' : config.endsWith('\n') ? '\n' : '\n\n';
     return `${config}${sep}${block}\n`;
@@ -84,7 +99,7 @@ export function upsertHost(config: string, entry: HostEntry): string {
 }
 
 /** The ProxyCommand that runs the extension's relay script with the editor's own runtime. */
-export function proxyCommand(platform: NodeJS.Platform, runtime: string, script: string, broker: string, kind: 'workspace' | 'lease', id: string, region: string): string {
+export function proxyCommand(platform: NodeJS.Platform, runtime: string, script: string, broker: string, kind: 'workspace' | 'lease' | 'sandbox', id: string, region: string): string {
   for (const v of [runtime, script, broker]) if (/["\r\n]/.test(v)) throw new Error('a path with a double quote or a line break cannot be used in a ProxyCommand');
   if (!/^[A-Za-z0-9_-]+$/.test(id) || !/^[A-Za-z0-9_-]*$/.test(region)) throw new Error('not a Sandscale id');
   const args = `"${script}" "${broker}" ${kind} ${id} ${region || '-'}`;

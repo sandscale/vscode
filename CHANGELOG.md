@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Open in VS Code...** lists your workspaces and running sandboxes and opens the one you pick in a new
+  window over Remote SSH (**Open in a New Window** on a sandbox in the view does the same). New: sandboxes,
+  and stopped workspaces, which start after one question. No SSH key to manage; when your organization
+  turned SSH into sandboxes off, the list says so. The window you open from keeps its own connection file,
+  so a second window no longer takes over the first one's hosts.
 - **Project defaults in `devcontainer.json`.** The template, size, network, ports, idle time, plain
   variables and Vault references under `customizations.sandscale` are where the folder's new sandboxes start;
   your settings and choices win, and nothing else in the file is used. **Save Project Defaults...** (also
