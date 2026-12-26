@@ -301,6 +301,21 @@ describe('Open in VS Code...', () => {
     assert.ok(!fs.existsSync(dir('box-sbx_9f2c1a')) && fs.existsSync(dir('ws_51a0')));
   });
 
+  it('a Sandscale block that points outside a box folder removes nothing', async () => {
+    const root = path.join(home, 'storage', 'ssh');
+    const marker = path.join(home, 'storage', 'marker.txt');
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(marker, 'keep');
+    const entry = (alias: string, cert: string) => ({ alias, user: 'root', identityFile: path.join(root, 'k'), certificateFile: cert, knownHostsFile: path.join(root, 'kh'), proxyCommand: 'x' });
+    // Not path.join: a block written by hand keeps its "..".
+    let text = upsertHost('', entry('sandscale-box-evil-aaaaaaaaaaaa', `${root}/../cert`));
+    text = upsertHost(text, entry('sandscale-box-evil-bbbbbbbbbbbb', path.join(root, 'ws_other', 'id_ed25519-cert.pub')));
+    fs.mkdirSync(path.dirname(config()), { recursive: true });
+    fs.writeFileSync(config(), text);
+    await opener.prepare({ kind: 'sandbox', sandboxId: 'sbx_41be7d', name: 'sbx_41be7d', region: 'us1' });
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'keep');
+  });
+
   it('a relay file of a window that is gone is removed; a live window keeps its own', async () => {
     const root = path.join(home, 'storage', 'ssh');
     fs.mkdirSync(root, { recursive: true });

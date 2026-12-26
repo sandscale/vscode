@@ -18,10 +18,11 @@ import { IgnoreRules, expandBraces } from './run/ignore';
 const DENY: RegExp[] = [
   /(^|\/)\.env($|\.(?!(example|sample|template)$))/i,
   /\.env$/i,
+  /(^|\/)[^/]*\.env\.(local|development|dev|test|testing|staging|stage|production|prod|secret|secrets|private|backup|bak|old)$/i,
   /(^|\/)\.envrc$/i,
   /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg)$/i,
   /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i,
-  /(^|\/)\.(npmrc|pypirc|netrc|git-credentials|dockercfg|vault-token|pgpass|my\.cnf|boto|terraformrc)$/i,
+  /(^|\/)\.(npmrc|pypirc|netrc|git-credentials|dockercfg|vault-token|pgpass|my\.cnf|boto|terraformrc|htpasswd|s3cfg)$/i,
   /(^|\/)\.docker\/config\.json$/i,
   /(^|\/)\.(aws|ssh|gnupg)\//i,
   /(^|\/)\.kube\/config$/i,

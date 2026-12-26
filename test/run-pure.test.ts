@@ -106,8 +106,8 @@ describe('ignore rules', () => {
 });
 
 describe('what is sent of a folder', () => {
-  const secrets = ['.env', '.env.local', 'prod.env', 'web/.env.production', 'id_rsa', 'keys/id_ed25519', 'server.pem', 'a.key', 'a.p12', 'a.p8', '.npmrc', '.netrc', '.pgpass', '.vault-token', '.aws/credentials', '.ssh/config', '.kube/config', '.config/gcloud/x.json', 'terraform.tfvars', 'x.auto.tfvars.json', 'service-account.json', '.docker/config.json', '.gnupg/key'];
-  const fine = ['src/env.ts', '.env.example', 'environment.md', 'src/keyboard.ts', 'monkey.txt', '.gitignore', 'config.json', 'README.md', 'tfvars.md'];
+  const secrets = ['.env', '.env.local', 'prod.env', 'web/.env.production', 'id_rsa', 'keys/id_ed25519', 'server.pem', 'a.key', 'a.p12', 'a.p8', '.npmrc', '.netrc', '.pgpass', '.vault-token', '.aws/credentials', '.ssh/config', '.kube/config', '.config/gcloud/x.json', 'terraform.tfvars', 'x.auto.tfvars.json', 'service-account.json', '.docker/config.json', '.gnupg/key', 'app.env.production', 'web/.htpasswd', '.s3cfg'];
+  const fine = ['src/env.ts', '.env.example', 'environment.md', 'src/keyboard.ts', 'monkey.txt', '.gitignore', 'config.json', 'README.md', 'tfvars.md', 'src/config.env.ts', 'vite-env.d.ts', 'docs/app.env.md'];
 
   it('never lists a key or environment file, whatever is configured', async () => {
     for (const s of secrets) assert.equal(denied(s), true, s);
