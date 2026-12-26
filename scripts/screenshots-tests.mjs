@@ -30,14 +30,10 @@ await page.keyboard.press('Control+1');
 await s.palette('Testing: Focus on Test Explorer View');
 await pause(1500);
 const row = (text) => page.locator('.test-explorer .monaco-list-row', { hasText: text }).first();
-await page.locator('.test-explorer .monaco-list').first().click({ position: { x: 100, y: 300 } }).catch(() => undefined);
-for (const f of ['tests/cart.test.js', 'cart']) {
-  const at = f === 'cart' ? page.locator('.test-explorer .monaco-list-row').filter({ hasText: /^cart/ }).first() : row(f);
-  if ((await at.getAttribute('aria-expanded').catch(() => null)) !== 'true') {
-    await at.click().catch(() => undefined);
-    await page.keyboard.press('ArrowRight');
-  }
-  await pause(500);
+for (const at of ['demo-shop', 'tests/cart.test.js', /^cart$/]) {
+  const r = typeof at === 'string' ? row(at) : page.locator('.test-explorer .monaco-list-row', { has: page.locator('.label', { hasText: at }) }).first();
+  await r.locator('.monaco-tl-twistie').click({ timeout: 4000 }).catch(() => console.log(`no ${at}`));
+  await pause(700);
 }
 await s.shot('01-tests-of-the-folder');
 s.record(true);

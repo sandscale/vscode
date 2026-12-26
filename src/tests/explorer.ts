@@ -145,7 +145,7 @@ export class TestExplorer {
       for (const id of gone) parent.children.delete(id);
       if (!files.size) continue;
       folders.add(parent.id);
-      parent.description = [...kinds].map((k) => `${KIND_NAMES[k]}: ${printable(runnerTemplate(k, settings.testsCommand).replaceAll('{tests}', '').trim())}`).join(', ');
+      parent.description = [...kinds].map((k) => describeRunner(k, settings.testsCommand)).join(', ');
     }
     const gone: string[] = [];
     this.ctrl.items.forEach((i) => void (folders.has(i.id) || gone.push(i.id)));
@@ -453,6 +453,12 @@ export class TestExplorer {
     const uri = at.file === m.rel && file.uri ? file.uri : vscode.Uri.joinPath(m.folder.uri, ...at.file.split('/'));
     return new vscode.Location(uri, new vscode.Position(at.line - 1, 0));
   }
+}
+
+/** "npx --yes vitest run", or "Vitest: npm test --" when the command does not say what it runs. */
+function describeRunner(kind: TestKind, configured: string): string {
+  const command = printable(runnerTemplate(kind, configured).replaceAll('{tests}', '').replace(/\s+/g, ' ').trim());
+  return command.toLowerCase().includes(KIND_NAMES[kind].toLowerCase()) ? command : `${KIND_NAMES[kind]}: ${command}`;
 }
 
 /** Whether a result is of what was asked for: a filter can match more than the names it was made of. */

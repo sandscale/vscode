@@ -166,7 +166,7 @@ describe('the tree', () => {
 
   it('is folder, file, suite and test, says the runner, and reads a file only when asked', async () => {
     const top = kids(root());
-    assert.deepEqual(top.map((t) => [t.label, t.description]), [['demo', 'node --test: node --test']]);
+    assert.deepEqual(top.map((t) => [t.label, t.description]), [['demo', 'node --test']]);
     assert.deepEqual(kids(file('src/math.test.js')), [], 'not read before it is opened');
     assert.deepEqual(shape(await load('src/math.test.js')), {
       'src/math.test.js': [{ math: ['adds', 'fails with a diff', 'is skipped', { 'nested $(touch pwned) "q"': ["it's (odd) [name] | $x"] }] }, 'top level'],
