@@ -439,11 +439,12 @@ export class RemoteOpener {
     for (const [alias, text] of parseBlock(config)) {
       const at = alias.startsWith('sandscale-box-') ? /^ *CertificateFile "(.+)"$/m.exec(text)?.[1]?.replace(/%%/g, '%') : undefined;
       if (!at) continue;
-      const dir = path.dirname(at);
+      // The block is a text file of the person's: only a box's own folder of the extension's storage is removed.
+      const dir = path.resolve(path.dirname(at));
       const used = await fs.stat(at).then((x) => x.mtimeMs, () => 0);
       if (Date.now() - used < STALE_MS) continue;
       stale.push(alias);
-      if (path.dirname(dir) === this.root) await fs.rm(dir, { recursive: true, force: true });
+      if (path.dirname(dir) === path.resolve(this.root) && /^box-[A-Za-z0-9_-]+$/.test(path.basename(dir))) await fs.rm(dir, { recursive: true, force: true });
     }
     return stale;
   }
