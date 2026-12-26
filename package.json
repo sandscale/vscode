@@ -395,6 +395,21 @@
         "category": "Sandscale"
       },
       {
+        "command": "sandscale.saveProjectDefaults",
+        "title": "Save project defaults...",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.showProjectDefaults",
+        "title": "Show project defaults",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.useProjectNetwork",
+        "title": "Use project network setting",
+        "category": "Sandscale"
+      },
+      {
         "command": "sandscale.forwardPort",
         "title": "Forward a port...",
         "category": "Sandscale",
@@ -1151,6 +1166,18 @@
       ],
       "commandPalette": [
         {
+          "command": "sandscale.saveProjectDefaults",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.showProjectDefaults",
+          "when": "workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.useProjectNetwork",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
           "command": "sandscale.signIn",
           "when": "!sandscale.signedIn"
         },
@@ -1557,6 +1584,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "jsonc-parser": "3.3.1",
     "ws": "8.23.4"
   }
 }

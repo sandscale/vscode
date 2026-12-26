@@ -79,6 +79,41 @@ the sandbox once, it keeps them.
 **Without a connection** the editor, tasks, debugging and tests here work as always. The status bar says
 "Sandscale: offline", and a run you ask for ends with one line.
 
+## Project defaults
+
+A project can say once how its sandboxes start, under `customizations.sandscale` of its `devcontainer.json`
+(`.devcontainer/devcontainer.json`, `.devcontainer.json` or `.devcontainer/<folder>/devcontainer.json`, the
+first found). It is never needed; without it everything works as described above.
+
+```jsonc
+{
+  "image": "mcr.microsoft.com/devcontainers/base:debian",
+  "customizations": {
+    "sandscale": {
+      "template": "builtin:node",
+      "size": { "vcpus": 4, "memoryMb": 8192, "diskGb": 20 },
+      "network": "allowlist",             // none, allowlist, open_web, or a preset such as npm
+      "ports": [3000],                    // reached at localhost while a run goes on
+      "idleMinutes": 60,                  // 5 to 1440
+      "env": { "NODE_ENV": "test" },      // plain values only
+      "vault": { "DB_URL": "secret/app#url" }  // references, never values
+    }
+  }
+}
+```
+
+- Every key is optional. Your settings (`sandscale.template`, `sandscale.idleMinutes`), a task's own values and
+  what you choose in **New Sandbox** win; **New Sandbox** marks each value "from devcontainer.json".
+- Nothing else in the file is used: no command, feature, mount or variable of it is run or sent. A value that
+  does not fit is left out with one line in the terminal, and Sandscale checks every start again.
+- A `network` wider than `allowlist`, and `vault`, are used only after you said so: the run stops with one line,
+  you choose with **Use Project Network Setting**, and are asked again only when the value changes.
+- **Save Project Defaults...**, also **Save these as project defaults** under the folder's sandbox in the view,
+  takes what your last sandbox used. You see the change in a diff, and it is written only when you pick
+  **Write to devcontainer.json**. Comments and everything else in the file stay. Without a
+  `devcontainer.json` the settings are copied for you instead: a file without an image does not open in Dev
+  Containers. **Show Project Defaults** opens the block.
+
 ## Sandbox ports on localhost
 
 A server that listens in a sandbox can be reached at `http://localhost:<port>` on this computer, by you

@@ -7,6 +7,13 @@
   and stopped workspaces, which start after one question. No SSH key to manage; when your organization
   turned SSH into sandboxes off, the list says so. The window you open from keeps its own connection file,
   so a second window no longer takes over the first one's hosts.
+- **Project defaults in `devcontainer.json`.** The template, size, network, ports, idle time, plain
+  variables and Vault references under `customizations.sandscale` are where the folder's new sandboxes start;
+  your settings and choices win, and nothing else in the file is used. **Save Project Defaults...** (also
+  offered under the folder's sandbox in the view) shows the change in a diff and writes it only when you pick
+  so. A wider network or a Vault secret named by the file waits for your choice in **Use Project Network
+  Setting**. **Show Project Defaults** opens the block.
+- Choosing "No network" for a new sandbox is now sent as such; before, your own network default applied.
 - **Sandbox ports on localhost.** **Forward a Port...** makes a server in a sandbox reachable at
   `localhost` on this computer, for you only. Tasks and launch configurations take `ports`, forwarded while
   they run, and `customizations.sandscale.ports` of `devcontainer.json` is read. The new **Forwarded

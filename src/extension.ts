@@ -15,6 +15,7 @@ import { checkOrigin } from './urls';
 import { registerRunHere, Runner } from './run';
 import { registerRemote, RemoteOpener } from './remote';
 import { registerOpen } from './open/ui';
+import { registerDefaults } from './defaults/ui';
 import { registerPorts, type Ports } from './ports/ui';
 import { registerConnect } from './connect/ui';
 
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   a.folderBox = (client) => runner.folderBox(client);
   const forwarded = registerPorts(app, runner);
   ports = forwarded.ports;
+  const defaults = registerDefaults(app, runner);
   context.subscriptions.push(
     app,
     ...forwarded.disposables,
@@ -71,7 +73,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.registerFileSystemProvider(FILE_SCHEME, new SandboxFileSystem(() => a.client(), () => a.tree.refresh()), { isCaseSensitive: true }),
     vscode.workspace.registerTextDocumentContentProvider(RUN_SCHEME, documents),
     ...registerCommands(app),
-    ...registerActions(app, runner),
+    ...defaults.disposables,
+    ...registerActions(app, runner, defaults.project),
     ...registerRunHere(app, runner),
     ...registerRemote(app, opener),
     registerOpen(app, opener),
