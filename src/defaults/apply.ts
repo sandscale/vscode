@@ -77,6 +77,12 @@ export function consentFor(v: ProjectDefaults, mine?: string): Consent | undefin
   return Object.keys(c).length ? c : undefined;
 }
 
+/** Whether everything asked for is among the values the person used. */
+export function covers(used: ProjectDefaults, c: Consent): boolean {
+  const refs = new Set((used.vault ?? []).map((r) => JSON.stringify([r.name, r.path, r.field])));
+  return (!c.network || same(c.network, used.network)) && (c.vault ?? []).every((r) => refs.has(JSON.stringify([r.name, r.path, r.field])));
+}
+
 export function consentKey(c: Consent): string {
   return hashOf(new TextEncoder().encode(JSON.stringify([networkName(c.network ?? ''), c.vault ?? []])));
 }

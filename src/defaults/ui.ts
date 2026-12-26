@@ -14,7 +14,7 @@ import type { ProjectHook, Runner } from '../run/runner';
 import { hashOf } from '../run/sync';
 import { stepPick } from '../steps';
 import type { LaunchOptions } from '../wizard';
-import { consentFor, consentKey, describe, fit, isPreset, presetNames, without, type Consent } from './apply';
+import { consentFor, consentKey, covers, describe, fit, isPreset, presetNames, without, type Consent } from './apply';
 import { networkName, own, parseJsonc, readProject, validate, type ProjectDefaults, type ProjectFile } from './read';
 import { blockOffset, changes, propose, snippet } from './write';
 
@@ -225,9 +225,10 @@ export class ProjectSettings implements ProjectHook {
       if (!vscode.workspace.isTrusted) throw new Error('Writing project defaults is off in an untrusted folder.');
       if (now?.file !== file.file || now.problem || now.text !== file.text) continue;
       await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
-      // The person saw and approved what it says, so it holds for this folder without asking again.
+      // What the person used and saved here holds without asking again. What the file asked for before
+      // is not theirs: it stays a question.
       const c = consentFor(validate(own(own(parseJsonc(text), 'customizations'), 'sandscale')).values);
-      if (c) await this.state.update(this.consentAt(folder, c), true);
+      if (c && covers(values, c)) await this.state.update(this.consentAt(folder, c), true);
       this.app.tree.refresh();
       await this.open(uri, text);
       return say(`project defaults written to ${file.rel}`);

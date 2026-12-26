@@ -597,6 +597,17 @@ describe('in the editor', () => {
     assert.equal((await run()).code, 0);
     assert.equal(boxes.created[0]?.network, 'full');
   });
+  it('saving a size does not say yes to what the repository asked for before', async () => {
+    for (const theirs of [{ vault: { DB_URL: 'secret/app#url' } }, { network: 'open_web' }]) {
+      put(block(theirs));
+      project.started(folder, 'sbx_1', { size: { vcpus: 2 } });
+      answers = ['Write'];
+      await cmd('saveProjectDefaults');
+      assert.ok(fs.readFileSync(file(), 'utf8').includes('"vcpus"'));
+      assert.match((await run()).text, /Nothing was started/);
+    }
+    assert.equal(boxes.created.length, 0);
+  });
   it('shows the block, or says there is none', async () => {
     await cmd('showProjectDefaults');
     assert.match(status.at(-1) as string, /no devcontainer\.json/);
