@@ -37,6 +37,26 @@ export class RealBoxes {
   readonly runs = new Map<string, Run>();
   readonly links = new Map<string, { box: string; dir: string }>();
   created: BoxBody[] = [];
+  /** Forks asked for, as the forks route lists them. */
+  forks: { id: string; parent_id: string; requested: number; started: number; status: string; children: { id: string; status: string; error?: string }[]; [k: string]: unknown }[] = [];
+  /** Refuse a fork (the answer of a host with no memory left is 503 provisioner_unavailable). */
+  refuseFork?: { status: number; code: string; message: string };
+  /** A fork starts only this many copies; the rest carry an error. */
+  forkRoom = 16;
+  /** The fork is done but its answer never arrives, this many times. */
+  loseFork = 0;
+  /** Held until this resolves: a fork that takes its time. */
+  forkHold?: Promise<void>;
+  /** A batch starts only this many boxes; the rest stay queued. */
+  batchRoom = 16;
+  batches = new Map<string, Record<string, unknown>[]>();
+  dequeued: string[] = [];
+  snapshots = new Map<string, string>();
+  snapshotsDeleted: string[] = [];
+  /** Boxes stopped through the API, in order. */
+  stopped: string[] = [];
+  /** Refuse the first stops of a box with 503. */
+  stopFailures = 0;
   timeouts: { box: string; seconds: number }[] = [];
   /** Entries of every archive, in order: what went over the network. */
   archives: { box: string; via: 'link' | 'plain'; bytes: number; entries: string[] }[] = [];
@@ -94,12 +114,28 @@ export class RealBoxes {
     fs.rmSync(this.dir, { recursive: true, force: true });
   }
 
+  /** The home of every sandbox (a shared go build cache); undefined: its own directory. */
+  home?: string;
+
   private kill(r: Run): void {
     try {
       process.kill(-(r.child.pid as number), 'SIGKILL');
     } catch {
       // it ended by itself
     }
+  }
+
+  /** Copies of a sandbox that run now. */
+  get copies(): string[] {
+    return this.mock.sandboxes.filter((s) => (s as Record<string, unknown>).copy && s.status === 'running').map((s) => String(s.id));
+  }
+
+  private copy(of: string, ttl: number): string {
+    const parent = this.mock.sandboxes.find((s) => s.id === of) as Record<string, unknown> | undefined;
+    const id = `sbx_${randomBytes(4).toString('hex')}`;
+    fs.cpSync(this.root(of), this.root(id), { recursive: true, verbatimSymlinks: true });
+    this.mock.sandboxes.push({ ...parent, id, copy: true, status: 'running', ttl_seconds: ttl, started_at: new Date().toISOString(), expires_at: new Date(Date.now() + ttl * 1000).toISOString() } as (typeof this.mock.sandboxes)[number]);
+    return id;
   }
 
   private json(res: ServerResponse, status: number, body: unknown): true {
@@ -124,11 +160,13 @@ export class RealBoxes {
   }
 
   private start(box: string, command: string[], workdir: string, env: Record<string, string>): Run {
-    const child = spawn(command[0] as string, command.slice(1), { cwd: this.real(box, workdir), env: { PATH: process.env.PATH ?? '', HOME: this.root(box), ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Programs name their files by where they are: said as the sandbox would say it.
+    const says = (d: Buffer) => d.toString('utf8').replaceAll(this.root(box), '/workspace');
+    const child = spawn(command[0] as string, command.slice(1), { cwd: this.real(box, workdir), env: { PATH: process.env.PATH ?? '', HOME: this.home ?? this.root(box), ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const run: Run = { id: `run_${randomBytes(4).toString('hex')}`, box, command, chunks: [], child, watchers: new Set() };
     const told = () => run.watchers.forEach((w) => w());
-    child.stdout?.on('data', (d: Buffer) => (run.chunks.push({ data: d.toString('utf8'), stream: 'stdout' }), told()));
-    child.stderr?.on('data', (d: Buffer) => (run.chunks.push({ data: d.toString('utf8'), stream: 'stderr' }), told()));
+    child.stdout?.on('data', (d: Buffer) => (run.chunks.push({ data: says(d), stream: 'stdout' }), told()));
+    child.stderr?.on('data', (d: Buffer) => (run.chunks.push({ data: says(d), stream: 'stderr' }), told()));
     child.on('error', () => ((run.exit = 127), told()));
     child.on('close', (code) => ((run.exit = code ?? 137), told()));
     this.runs.set(run.id, run);
@@ -156,6 +194,33 @@ export class RealBoxes {
       this.mock.sandboxes.unshift(box);
       return this.json(res, 201, box);
     }
+    if (p === '/api/v1/sandbox/batches' && m === 'POST') {
+      const b = JSON.parse(body.toString('utf8')) as { count: number; snapshot_id: string; ttl_seconds: number };
+      const of = this.snapshots.get(b.snapshot_id);
+      if (!of) return this.json(res, 404, { error: { code: 'snapshot_not_found', message: 'none' } });
+      const batch = `batch_${randomBytes(4).toString('hex')}`;
+      const starts = Array.from({ length: b.count }, (_, i): Record<string, unknown> => {
+        const row = { id: `${batch}_${i}`, start_id: `${batch}_${i}`, batch_id: batch, attempts: 1, priority: 0, waited_seconds: 0, enqueued_at: new Date().toISOString() };
+        if (i >= this.batchRoom) return { ...row, state: 'queued' };
+        const id = this.copy(of, b.ttl_seconds);
+        return { ...row, state: 'started', start: 'cold', instance_id: id, sandbox_id: id };
+      });
+      this.batches.set(batch, starts);
+      const started = starts.filter((x) => x.state === 'started').length;
+      return this.json(res, 201, { batch_id: batch, snapshot_id: b.snapshot_id, count: b.count, started, starting: 0, failed: 0, depth: b.count - started, complete: started === b.count, starts });
+    }
+    const batch = /^\/api\/v1\/sandbox\/batches\/([^/]+)$/.exec(p);
+    if (batch && m === 'GET') return this.json(res, 200, { batch_id: batch[1], count: this.batches.get(batch[1] as string)?.length, starts: this.batches.get(batch[1] as string) });
+    const queued = /^\/api\/v1\/sandbox\/queue\/([^/]+)$/.exec(p);
+    if (queued && m === 'DELETE') {
+      this.dequeued.push(queued[1] as string);
+      return this.json(res, 200, {});
+    }
+    const snap = /^\/api\/v1\/sandbox\/snapshots\/([^/]+)$/.exec(p);
+    if (snap && m === 'DELETE' && this.snapshots.delete(snap[1] as string)) {
+      this.snapshotsDeleted.push(snap[1] as string);
+      return this.json(res, 200, {});
+    }
     const run = /^\/api\/v1\/sandbox\/runs\/([^/]+)$/.exec(p);
     if (run) {
       const r = this.runs.get(run[1] as string);
@@ -165,7 +230,20 @@ export class RealBoxes {
         this.kill(r);
         return this.json(res, 200, {});
       }
-      return this.json(res, 200, { id: r.id, status: r.exit === undefined ? 'running' : 'completed', ...(r.exit === undefined ? {} : { exit_code: r.exit }) });
+      return this.json(res, 200, { id: r.id, status: r.exit === undefined ? 'running' : 'completed', ...(r.exit === undefined ? {} : { exit_code: r.exit, duration_ms: 6000 }) });
+    }
+    const one = /^\/api\/v1\/sandbox\/instances\/([^/]+)$/.exec(p);
+    if (one && m === 'DELETE' && fs.existsSync(this.root(one[1] as string))) {
+      if (this.stopFailures > 0) {
+        this.stopFailures--;
+        return this.json(res, 503, { error: { code: 'unavailable', message: 'try again' } });
+      }
+      const b = this.mock.sandboxes.find((s) => s.id === one[1]) as Record<string, unknown>;
+      if (b.status === 'terminated') return this.json(res, 409, { error: { code: 'instance_not_active', message: 'It ended.' } });
+      this.stopped.push(one[1] as string);
+      for (const r of this.runs.values()) if (r.box === one[1] && r.exit === undefined) this.kill(r);
+      Object.assign(b, { status: 'terminated', end_reason: 'stopped', terminated_at: new Date(Date.parse(String(b.started_at)) + 30_000).toISOString() });
+      return this.json(res, 200, b);
     }
     const inst = /^\/api\/v1\/sandbox\/instances\/([^/]+)(\/.*)$/.exec(p);
     if (!inst) return false;
@@ -173,6 +251,38 @@ export class RealBoxes {
     if (!fs.existsSync(this.root(id))) return false;
     const box = this.mock.sandboxes.find((s) => s.id === id) as Record<string, unknown>;
     if (box.status === 'terminated') return this.json(res, 409, { error: { code: 'instance_not_active', message: 'It ended.' } });
+    // The shapes are what us1 answered on 2026-12-25 for small sandboxes.
+    if (rest === '/forks' && m === 'GET') return this.json(res, 200, { data: this.forks.filter((f) => f.parent_id === id), next_cursor: null, has_more: false });
+    if (rest === '/fork' && m === 'POST') {
+      const b = JSON.parse(body.toString('utf8')) as { count: number; ttl_seconds: number };
+      if (b.count < 1 || b.count > 16) return this.json(res, 400, { error: { code: 'fork_count_exceeded', message: 'count must be between 1 and 16' } });
+      if (this.refuseFork) return this.json(res, this.refuseFork.status, { error: { code: this.refuseFork.code, message: this.refuseFork.message } });
+      await this.forkHold;
+      const children = Array.from({ length: b.count }, (_, i) => (i < this.forkRoom ? { id: this.copy(id, b.ttl_seconds), status: 'running' } : { id: '', status: 'failed', error: 'no room' }));
+      const started = children.filter((c) => !('error' in c)).length;
+      const fork = { id: `fork_${randomBytes(4).toString('hex')}`, parent_id: id, status: 'done', requested: b.count, started, children, parent_stopped_ms: 43, regranted_vault_env: [], created_at: new Date().toISOString(), notices: [{ code: 'fork_env_copied', message: 'The copies have the environment of the sandbox.' }] };
+      this.forks.unshift(fork);
+      if (this.loseFork > 0) {
+        this.loseFork--;
+        res.destroy();
+        return true;
+      }
+      return this.json(res, 201, fork);
+    }
+    if (rest === '/snapshot' && m === 'POST') {
+      const snapId = `snap_${randomBytes(4).toString('hex')}`;
+      // Kept apart: what is written later is not in it.
+      fs.cpSync(this.root(id), this.root(snapId), { recursive: true, verbatimSymlinks: true });
+      this.snapshots.set(snapId, snapId);
+      return this.json(res, 201, { id: snapId, instance_id: id, status: 'ready', label: 'parallel tests', size_bytes: 142, created_at: new Date().toISOString() });
+    }
+    if (rest === '/files' && m === 'GET') {
+      const at = url.searchParams.get('path') ?? '';
+      const file = at.startsWith('/tmp/') ? at : this.real(id, at);
+      if (!fs.existsSync(file)) return this.json(res, 404, { error: { code: 'file_not_found', message: 'none' } });
+      const text = fs.readFileSync(file, 'utf8').replaceAll(this.root(id), '/workspace');
+      return this.json(res, 200, { type: 'file', path: at, size: text.length, content: Buffer.from(text).toString('base64') });
+    }
     if (rest === '/files/upload-links') {
       if (this.refuseLinks) return this.json(res, this.refuseLinks.status, { error: { code: this.refuseLinks.code, message: 'no links' } });
       const token = randomBytes(12).toString('hex');

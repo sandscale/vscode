@@ -25,6 +25,9 @@ export interface Settings {
   refreshSeconds: number;
   idleMinutes: number;
   syncExclude: string[];
+  testsCommand: string;
+  testsShards: unknown;
+  testsDiscoverInBox: boolean;
 }
 
 export function readSettings(): Settings {
@@ -42,6 +45,9 @@ export function readSettings(): Settings {
     refreshSeconds: Math.max(15, c.get<number>('refreshSeconds', 60)),
     idleMinutes: Math.min(1440, Math.max(5, Math.round(Number(c.get<number>('idleMinutes', 30)) || 30))),
     syncExclude: globs(c.get<unknown>('sync.exclude', [])),
+    testsCommand: String(c.get<unknown>('tests.command', '') ?? ''),
+    testsShards: c.get<unknown>('tests.shards', 'auto'),
+    testsDiscoverInBox: c.get<boolean>('tests.discoverInBox', false) === true,
   };
 }
 

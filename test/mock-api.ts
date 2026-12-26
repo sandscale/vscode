@@ -429,7 +429,8 @@ export class MockSandscale {
       if (/^\/ports\/[^/]+\/preview-links$/.test(rest)) return this.json(res, 201, { id: 'pl_2', port: 8080, visibility: 'team', status: 'active', url: 'https://p8080-sbx.preview.sandscale.dev/' });
       if (rest === '/preview-links') return this.json(res, 200, { preview_links: id === 'sbx_41be7d' ? [{ id: 'pl_1', port: 3000, visibility: 'team', status: 'active', url: 'https://p3000-sbx41be7d.preview.sandscale.dev/' }] : [], visibilities: ['team'] });
       if (rest === '/runs') return this.json(res, 200, { data: this.runs });
-      if (rest === '/snapshot') return this.json(res, 201, { id: 'snap_1', instance_id: id, status: 'creating', label: '' });
+      // As us1 answered on 2026-12-25: a small snapshot is ready at once.
+      if (rest === '/snapshot') return this.json(res, 201, { id: 'snap_1', instance_id: id, status: 'ready', label: '', size_bytes: 142, created_at: new Date().toISOString(), ready_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 86400_000).toISOString() });
       if (rest === '/fork') return this.json(res, 201, { id: 'fork_1', parent_id: id, status: 'done', requested: 2, started: 2, children: [], notices: [] });
       if (rest === '/project' && m === 'POST') {
         this.uploads.push({ box: id, dir: url.searchParams.get('dir') ?? '', bytes: body.length });

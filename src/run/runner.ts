@@ -450,6 +450,40 @@ export class Runner {
     }
   }
 
+  /**
+   * Several commands of one job in the folder's sandbox: it is started and sent to like for a run,
+   * kept while `work` goes on, and Stop Run aborts the signal. Undefined when it was stopped before
+   * `work` began.
+   */
+  async inBox<T>(spec: Pick<RunSpec, 'folder' | 'command' | 'title' | 'languageId'>, sink: RunSink, work: (at: { client: Sandscale; box: FolderBox; signal: AbortSignal }) => Promise<T>): Promise<T | undefined> {
+    if (!vscode.workspace.isTrusted) throw new Error('Run in Sandscale is off in an untrusted folder.');
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    sink.onCancel = stop;
+    const active: ActiveRun = { title: spec.title, command: spec.command, startedAt: Date.now(), stop };
+    this.track(active, true);
+    try {
+      const client = await this.signedIn();
+      const cancelled = () => abort.signal.aborted;
+      const { box, record } = await this.prepare(client, spec.folder, spec.languageId, sink, {}, cancelled);
+      if (cancelled()) return undefined;
+      const idle = await this.idleSeconds(client);
+      await this.lifetimes.hold(client, box, RUN_TIMEOUT_SECONDS + idle, endOf(record));
+      try {
+        return await work({ client, box, signal: abort.signal });
+      } finally {
+        void this.lifetimes.release(client, box, idle).then(() => this.app.refreshStatus());
+      }
+    } catch (e) {
+      if (e instanceof Cancelled) return undefined;
+      throw e;
+    } finally {
+      this.track(active, false);
+      this.app.tree.refresh();
+      void this.app.refreshStatus();
+    }
+  }
+
   private track(run: ActiveRun, on: boolean): void {
     if (on) this.runs.add(run);
     else this.runs.delete(run);
@@ -487,20 +521,6 @@ export class Runner {
       // an invalid setting: the line has no link
     }
     return failureLine(e, base);
-  }
-
-  /** Runs a command in the folder's sandbox with its output in a terminal; resolves with the result. */
-  async run(folder: vscode.WorkspaceFolder, command: string, title: string, languageId?: string): Promise<RunOutcome & { term: OutputTerminal }> {
-    const term = this.openTerminal(title);
-    try {
-      const r = await this.execute({ folder, command, title, ...(languageId ? { languageId } : {}) }, term);
-      term.end(r.exitCode, { took: took(r.durationMs), ...(r.stopped ? { stopped: true } : {}) });
-      return { ...r, term };
-    } catch (e) {
-      term.line(red(this.failure(e)));
-      term.end(1);
-      throw e;
-    }
   }
 
   openTerminal(title: string): OutputTerminal {

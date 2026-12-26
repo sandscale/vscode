@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Every test in the Test Explorer.** Files, suites and tests of go test, pytest, Vitest, Jest and
+  node --test are read from the source, also offline, and run one by one or all together. Each has its
+  result and time; a failure shows expected and actual at the failing line. **Discover tests with the
+  project's runner** lists names that are made at run time.
+- **Tests in parallel.** The profile **Run in Sandscale (parallel)** (it replaces "in parallel shards") spreads
+  the files over copies of the folder's sandbox, with live output for each and a balance from the last
+  times. The copies are stopped when the run ends, is stopped or the window closes. New settings:
+  `sandscale.tests.shards`, `sandscale.tests.command`, `sandscale.tests.discoverInBox`.
 - **Sandbox ports on localhost.** **Forward a Port...** makes a server in a sandbox reachable at
   `localhost` on this computer, for you only. Tasks and launch configurations take `ports`, forwarded while
   they run, and `customizations.sandscale.ports` of `devcontainer.json` is read. The new **Forwarded

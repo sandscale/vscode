@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="2" failures="4" skipped="1" tests="10" time="0.040" timestamp="2026-12-26T14:13:23.873622+00:00" hostname="box"><testcase classname="" name="tests.test_broken" file="tests/test_broken.py" time="0.000"><error message="collection failure">ImportError while importing test module '/workspace/tests/test_broken.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_broken.py:1: in &lt;module&gt;
+    import nothere
+E   ModuleNotFoundError: No module named 'nothere'</error></testcase><testcase classname="tests.test_calc" name="test_adds" file="tests/test_calc.py" line="5" time="0.000" /><testcase classname="tests.test_calc" name="test_fails" file="tests/test_calc.py" line="9" time="0.001"><failure message="AssertionError: values differ&#10;assert {'a': 1} == {'a': 2}&#10;  &#10;  Differing items:&#10;  {'a': 1} != {'a': 2}&#10;  Use -v to get more diff">def test_fails():
+        got = {"a": 1}
+&gt;       assert got == {"a": 2}, "values differ"
+E       AssertionError: values differ
+E       assert {'a': 1} == {'a': 2}
+E         
+E         Differing items:
+E         {'a': 1} != {'a': 2}
+E         Use -v to get more diff
+
+tests/test_calc.py:12: AssertionError</failure></testcase><testcase classname="tests.test_calc" name="test_pair[one two]" file="tests/test_calc.py" line="14" time="0.000" /><testcase classname="tests.test_calc" name="test_pair[x'y $(id)]" file="tests/test_calc.py" line="14" time="0.001"><failure message="assert 5 == (3 + 1)">a = 3, b = 5
+
+    @pytest.mark.parametrize("a,b", [(1, 2), (3, 5)], ids=["one two", "x'y $(id)"])
+    def test_pair(a, b):
+&gt;       assert b == a + 1
+E       assert 5 == (3 + 1)
+
+tests/test_calc.py:17: AssertionError</failure></testcase><testcase classname="tests.test_calc" name="test_skipped" file="tests/test_calc.py" line="19" time="0.000"><skipped type="pytest.skip" message="later">/workspace/tests/test_calc.py:20: later</skipped></testcase><testcase classname="tests.test_calc.TestGroup" name="test_in_group" file="tests/test_calc.py" line="25" time="0.000" /><testcase classname="tests.test_calc.TestGroup.TestInner" name="test_deep" file="tests/test_calc.py" line="29" time="0.000"><failure message="ValueError: deep">self = &lt;test_calc.TestGroup.TestInner object at 0x7efe51b5cb90&gt;
+
+    def test_deep(self):
+&gt;       raise ValueError("deep")
+E       ValueError: deep
+
+tests/test_calc.py:31: ValueError</failure></testcase><testcase classname="tests.test_calc.Old" name="test_unittest" file="tests/test_calc.py" line="34" time="0.000"><failure message="AssertionError: 1 != 2">self = &lt;test_calc.Old testMethod=test_unittest&gt;
+
+    def test_unittest(self):
+&gt;       self.assertEqual(1, 2)
+E       AssertionError: 1 != 2
+
+tests/test_calc.py:36: AssertionError</failure></testcase><testcase classname="tests.test_calc" name="test_setup_error" file="tests/test_calc.py" line="43" time="0.000"><error message="failed on setup with &quot;RuntimeError: no fixture&quot;">@pytest.fixture
+    def boom():
+&gt;       raise RuntimeError("no fixture")
+E       RuntimeError: no fixture
+
+tests/test_calc.py:41: RuntimeError</error></testcase></testsuite></testsuites>

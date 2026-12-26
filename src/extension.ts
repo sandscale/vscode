@@ -12,7 +12,7 @@ import { registerActions } from './actions';
 import { RUN_SCHEME, SandboxDocuments } from './documents';
 import { FILE_SCHEME, SandboxFileSystem } from './fs';
 import { checkOrigin } from './urls';
-import { registerRunHere, Runner } from './run';
+import { registerRunHere, Runner, tests } from './run';
 import { registerRemote } from './remote';
 import { registerPorts, type Ports } from './ports/ui';
 import { registerConnect } from './connect/ui';
@@ -50,7 +50,7 @@ function registerMcpProvider(context: vscode.ExtensionContext, a: App): void {
   );
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+export async function activate(context: vscode.ExtensionContext): Promise<unknown> {
   const version = String(context.extension.packageJSON.version ?? '0.0.0');
   app = new App(context, version);
   const treeView = vscode.window.createTreeView('sandscale.resources', { treeDataProvider: app.tree, showCollapseAll: true });
@@ -76,12 +76,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   registerMcpProvider(context, app);
   await app.start();
+  // The tests of this extension look at its Test Explorer; nobody else gets anything.
+  return context.extensionMode === vscode.ExtensionMode.Test ? { tests, deactivate } : undefined;
 }
 
-/** The editor waits a few seconds for this: ports this window opened are closed on the server too. */
+/** The editor waits a few seconds for this: ports this window opened are closed on the server too,
+ * and the copies of a parallel test run are stopped. */
 export async function deactivate(): Promise<void> {
   const p = ports;
   ports = undefined;
-  await p?.close();
+  await Promise.all([p?.close(), tests?.close()]);
   app = undefined;
 }
