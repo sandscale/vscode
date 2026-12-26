@@ -30,6 +30,8 @@ export interface PickOptions<T> {
   /** The one to start on (the last used, or the server's default). */
   active?: T;
   canBack?: boolean;
+  /** Closes the question as if the person had cancelled it. */
+  signal?: AbortSignal;
 }
 
 /** One question with choices. An unavailable choice says why in the box and stays open. */
@@ -64,7 +66,9 @@ export function stepPick<T>(o: PickOptions<T>): Promise<{ value: T } | 'back' | 
       finish({ value: pick.choice.value });
     });
     qp.onDidHide(() => finish(undefined));
+    o.signal?.addEventListener('abort', () => finish(undefined), { once: true });
     qp.show();
+    if (o.signal?.aborted) finish(undefined);
   });
 }
 

@@ -20,6 +20,9 @@ export function agentTargets(prefer = 'generated') {
   return { file, define: { SANDSCALE_AGENT_TARGETS: JSON.stringify(readFileSync(file, 'utf8')) } };
 }
 
+// jsonc-parser's main file is UMD, which cannot be bundled; its ES module can.
+export const alias = { 'jsonc-parser': 'jsonc-parser/lib/esm/main.js' };
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(`agent targets: ${agentTargets().file}`);
   await build({
@@ -36,6 +39,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     bundle: true,
     outfile: 'dist/extension.js',
     external: ['vscode'],
+    alias,
     define: agentTargets().define,
     format: 'cjs',
     platform: 'node',

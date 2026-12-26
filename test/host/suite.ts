@@ -51,6 +51,35 @@ async function runLaunch(folder: vscode.WorkspaceFolder, program: string): Promi
   d.dispose();
 }
 
+const CONTAINER = '// The container\n{\n\t"image": "debian", // small\n\t"postCreateCommand": "exit 1"\n}\n';
+
+/** Save Project Defaults in the real editor: the diff opens with the proposal, and only the pick writes. */
+async function projectDefaults(folder: vscode.WorkspaceFolder, how: 'cancel' | 'close' | 'write'): Promise<void> {
+  const file = path.join(folder.uri.fsPath, '.devcontainer', 'devcontainer.json');
+  const before = fs.readFileSync(file);
+  const diffs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputTextDiff && t.input.modified.scheme === 'sandscale-defaults');
+  let over = false;
+  const saving = Promise.resolve(vscode.commands.executeCommand('sandscale.saveProjectDefaults')).then(() => (over = true));
+  await until(() => diffs().length === 1, 'the diff');
+  const input = diffs()[0]?.input as vscode.TabInputTextDiff;
+  assert.equal(input.original.fsPath, file);
+  const proposed = (await vscode.workspace.openTextDocument(input.modified)).getText();
+  assert.ok(proposed.startsWith('// The container\n{\n\t"image": "debian", // small\n\t"postCreateCommand": "exit 1",\n\t"customizations": {\n\t\t"sandscale": {\n\t\t\t"template": "builtin:base"'), proposed);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal(over, false, 'it waits for the person');
+  assert.ok(fs.readFileSync(file).equals(before));
+  if (how === 'close') await vscode.window.tabGroups.close(diffs());
+  else {
+    if (how === 'write') await vscode.commands.executeCommand('workbench.action.quickOpenSelectPrevious');
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+  }
+  await until(() => over, `the end of saving (${how})`);
+  await saving;
+  await until(() => diffs().length === 0, 'the diff to close');
+  if (how === 'write') assert.equal(fs.readFileSync(file, 'utf8'), proposed);
+  else assert.ok(fs.readFileSync(file).equals(before), `${how}: byte for byte as before`);
+}
+
 /**
  * Tasks and the Run view in the real editor, then the local test: the stand-in Sandscale refuses
  * every request, then is gone; what is local works as before and nothing pops up.
@@ -81,6 +110,17 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
   await runLaunch(folder, 'echo launched');
   assert.equal(boxes.commands.at(-1), 'echo launched');
 
+  // Project defaults: an unrelated devcontainer.json runs nothing and changes nothing here.
+  fs.mkdirSync(path.join(folder.uri.fsPath, '.devcontainer'), { recursive: true });
+  fs.writeFileSync(path.join(folder.uri.fsPath, '.devcontainer', 'devcontainer.json'), CONTAINER);
+  await projectDefaults(folder, 'cancel');
+  await projectDefaults(folder, 'close');
+  await projectDefaults(folder, 'write');
+  await vscode.commands.executeCommand('sandscale.showProjectDefaults');
+  assert.match(vscode.window.activeTextEditor?.document.lineAt(vscode.window.activeTextEditor.selection.active.line).text ?? '', /"sandscale"/);
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  fs.writeFileSync(path.join(folder.uri.fsPath, '.devcontainer', 'devcontainer.json'), CONTAINER);
+
   // A port a task declares: a real connection from this computer to the server "in the sandbox".
   const web = createServer((_q, r) => r.end('from the box')).listen(0, '127.0.0.1');
   await new Promise((r) => web.once('listening', r));
@@ -108,6 +148,7 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
     assert.equal(await runTask(by('remote ref')), 1, `${how}: a Sandscale task fails, it does not hang`);
     assert.equal(await runTask(by('remote serve')), 1, `${how}: so does one with ports`);
     await runLaunch(folder, 'echo launched');
+    await projectDefaults(folder, 'cancel');
     await new Promise((r) => setTimeout(r, 500));
     assert.deepEqual(shown, [], `${how}: nothing pops up`);
   }
@@ -147,7 +188,7 @@ export async function run(): Promise<void> {
   assert.deepEqual(shown, [], 'starting shows no message');
   assert.ok((ext.packageJSON.contributes.debuggers as { type: string }[]).some((d) => d.type === 'sandscale'));
   assert.ok((ext.packageJSON.contributes.taskDefinitions as { type: string }[]).some((d) => d.type === 'sandscale'));
-  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward']) assert.ok(registered.has(c), c);
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.saveProjectDefaults', 'sandscale.showProjectDefaults', 'sandscale.useProjectNetwork']) assert.ok(registered.has(c), c);
 
   // Signed out, a command that needs the account must not throw to the caller.
   await vscode.commands.executeCommand('sandscale.refresh');
