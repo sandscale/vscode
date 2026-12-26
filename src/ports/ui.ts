@@ -138,6 +138,7 @@ async function pickPort(ports: Ports, box: BoxRef): Promise<number | undefined> 
     const there = new Map(ports.forwards.of(box.id).map((f) => [f.port, f]));
     const r = await stepPick<number>({
       title,
+      active: found.find((p) => !there.has(p)) ?? 0,
       placeholder: 'Reached at localhost on this computer, by you only',
       items: [
         ...found.map((p) => {
