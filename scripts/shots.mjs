@@ -13,8 +13,8 @@ import { join, resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 export const playwright = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright-core');
 
-/** Arguments: <out dir> <dark|light> [frames dir]. `files` are the folder's, `open` the one shown. */
-export async function start({ name, files, open, settings = {} }) {
+/** Arguments: <out dir> <dark|light> [frames dir]. `files` are the folder's, `open` the one shown, `extensionsDir` one with other extensions. */
+export async function start({ name, files, open, settings = {}, extensionsDir, env = {} }) {
   const out = resolve(process.argv[2] ?? 'shots');
   const theme = process.argv[3] === 'light' ? 'light' : 'dark';
   const frames = process.argv[4] ? resolve(process.argv[4]) : undefined;
@@ -23,8 +23,8 @@ export async function start({ name, files, open, settings = {} }) {
   mkdirSync(out, { recursive: true });
   if (frames) mkdirSync(frames, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), 'sandscale-shots-'));
-  await build({ stdin: { contents: "export * from './test/mock-api'; export * from './test/real-boxes';", resolveDir: '.', loader: 'ts' }, bundle: true, outfile: join(work, 'mock.cjs'), format: 'cjs', platform: 'node', target: 'node20', external: ['bufferutil', 'utf-8-validate'] });
-  const { MockSandscale, RealBoxes } = require(join(work, 'mock.cjs'));
+  await build({ stdin: { contents: "export * from './test/mock-api'; export * from './test/real-boxes'; export * from './test/real-ssh';", resolveDir: '.', loader: 'ts' }, bundle: true, outfile: join(work, 'mock.cjs'), format: 'cjs', platform: 'node', target: 'node20', external: ['bufferutil', 'utf-8-validate'] });
+  const { MockSandscale, RealBoxes, RealSsh } = require(join(work, 'mock.cjs'));
   const mock = new MockSandscale({ devicePolls: 0 });
   mock.sandboxes = [];
   mock.notices = [];
@@ -57,8 +57,8 @@ export async function start({ name, files, open, settings = {} }) {
   );
   const app = await playwright._electron.launch({
     executablePath: join(vscodeDir, newest, 'code'),
-    args: [folder, ...(open ? ['--goto', join(folder, open)] : []), `--extensionDevelopmentPath=${resolve('.')}`, `--user-data-dir=${user}`, `--extensions-dir=${join(work, 'ext')}`, '--no-sandbox', '--disable-gpu', '--password-store=basic', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--force-device-scale-factor=2'],
-    env: { ...process.env, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
+    args: [folder, ...(open ? ['--goto', join(folder, open)] : []), `--extensionDevelopmentPath=${resolve('.')}`, `--user-data-dir=${user}`, `--extensions-dir=${extensionsDir ?? join(work, 'ext')}`, '--no-sandbox', '--disable-gpu', '--password-store=basic', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--force-device-scale-factor=2'],
+    env: { ...process.env, ...env, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
   });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow, shell }) => {
@@ -78,7 +78,7 @@ export async function start({ name, files, open, settings = {} }) {
   let recorder;
   let film = page;
   const s = {
-    app, page, mock, boxes, folder, origin, theme, frames, pause,
+    app, page, mock, boxes, RealSsh, folder, origin, theme, frames, pause,
     async shot(id, clip) {
       await page.screenshot({ path: join(out, `${id}-${theme}.png`), ...(clip ? { clip } : {}) });
     },

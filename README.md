@@ -112,15 +112,19 @@ your editor's name in Cursor, Windsurf and others). A stopped workspace starts f
 
 - **Files you edit in that window live in the cloud, not on this computer.** Commit and push there, or
   download them from **Files** in the view. A sandbox is deleted with its files when its time is up, and the
-  time is in the list: give it more with **Change Lifetime**, or use a workspace for work that lasts.
-- **Remote SSH** is an extension of your editor's; if none is installed, picking something offers it.
+  time is in the list: give it more with **Change lifetime**, or use a workspace for work that lasts.
+- **Remote SSH** is an extension of your editor's; if none is installed, picking something offers it. The
+  first time it opens a host it may ask for the platform (Linux), and it downloads your editor's server
+  there. A sandbox must be allowed to reach that download: for VS Code, `update.code.visualstudio.com` and
+  `vscode.download.prss.microsoft.com`. A sandbox without network access cannot be opened this way unless
+  the server is already in its template.
 - **No keys to manage.** The extension makes a key per workspace or sandbox, which never leaves this
   computer, and gets a certificate that lasts minutes each time you connect. The host's key is pinned. No
   Sandscale token is written to disk: SSH goes through the window you opened it from, so keep that window
   open.
 - **What is written.** After asking once, one block between Sandscale marker lines in `~/.ssh/config` (a
-  copy of the file is saved next to it first); nothing else in the file changes. The keys, certificates and pinned host keys are in the
-  extension's own storage. A sandbox's entry and key go again when you open another sandbox after a day
+  copy of the file is saved next to it first); nothing else in the file changes. The keys,
+  certificates and pinned host keys are in the extension's own storage. A sandbox's entry and key go again when you open another sandbox after a day
   without use. To remove everything, delete the block and the `ssh` folder of the extension's storage.
 
 Your organization decides whether SSH into sandboxes is allowed, and for whom.
