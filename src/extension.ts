@@ -56,6 +56,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const documents = new SandboxDocuments(() => app?.client());
   const runner = new Runner(app);
   const a = app;
+  a.folderBox = (client) => runner.folderBox(client);
   context.subscriptions.push(
     app,
     treeView,

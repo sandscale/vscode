@@ -85,7 +85,7 @@ export function registerCommands(app: App): vscode.Disposable[] {
   };
 
   return [
-    reg('sandscale.signIn', async () => {
+    reg('sandscale.signIn', async (why?: { forRun?: boolean }) => {
       const d = await app.session.endpoints();
       // In a remote window the browser cannot reach this machine's loopback: use a code.
       if (vscode.env.remoteName) {
@@ -102,6 +102,8 @@ export function registerCommands(app: App): vscode.Disposable[] {
       );
       const user = await app.session.adopt(tokens);
       app.refreshAll();
+      // A run asked for it: it goes on, and its output is what the person wants to see.
+      if (why?.forRun) return;
       void vscode.window.showInformationMessage(`Sandscale: signed in as ${user.email}.`, 'New sandbox').then((c) => (c ? vscode.commands.executeCommand('sandscale.createSandbox') : undefined));
     }),
     reg('sandscale.signInWithCode', async () => {

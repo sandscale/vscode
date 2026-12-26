@@ -38,32 +38,52 @@ Everything the view lists, you can act on, wherever your plan and organization a
 What you may do is decided by Sandscale, as everywhere else: the view only offers the buttons.
 Anything that deletes or ends something asks first, and a refusal is shown as Sandscale worded it.
 
-## Run here in Sandscale
+## Run in Sandscale
 
-- **Run This File in Sandscale** (the cloud button above the editor) runs the current file in a
-  sandbox of its folder: Python, JavaScript, TypeScript, Go, shell, Ruby, PHP, Rust and Java.
-- **Run a Command in Sandscale** runs any command there.
-- Tasks of type `sandscale` in `tasks.json` run their command there:
+Your files, editor and git stay on this computer. A run sends a copy of the folder to a sandbox of its
+own, runs the command there and streams the output here. No setup: click Run; if you are not signed
+in yet, signing in comes first and the run goes on.
+
+- **Run This File in Sandscale** (the cloud button above the editor): Python, JavaScript, TypeScript,
+  Go, shell, Ruby, PHP, Rust and Java.
+- **Run a Command in Sandscale** and **Run a Task in Sandscale...** (any shell task of the folder;
+  `tasks.json` is not changed).
+- **Tasks**: `npm` scripts, `make` targets, `go test` and `pytest` are offered in Run Task under
+  Sandscale. In `tasks.json`, a task of type `sandscale` runs its own command, or another task's:
 
   ```json
-  { "label": "test in Sandscale", "type": "sandscale", "command": "make test" }
+  { "label": "test (Sandscale)", "type": "sandscale", "task": "test", "problemMatcher": "$go" }
+  { "label": "e2e (Sandscale)", "type": "sandscale", "command": "make e2e", "cwd": "web",
+    "env": { "CI": "1" }, "vault": { "API_KEY": "secret/app#key" } }
   ```
 
-- In the **Test Explorer**, the **Run in Sandscale** profile runs the selected test files there and
-  marks each passed or failed from the test report (go test, pytest, Vitest, Jest, node --test).
+- **Run view**: a launch configuration of type `sandscale` runs a file or a command with its output in
+  the Debug Console. It runs, it does not step.
+- **Test Explorer**: the **Run in Sandscale** profile runs the selected test files and marks each from the
+  test report (go test, pytest, Vitest, Jest, node --test).
 
-The first run sends the folder: when it is a repository on one of your organization's source
-connections, Sandscale clones it (no token enters the box) and only your local changes are
-uploaded; otherwise its files are uploaded. Environment and key files (`.env`, `*.pem`, `id_*`,
-`.npmrc`, cloud credentials) are never uploaded. Output streams into a terminal and the exit code is
-shown at the end. The sandbox is kept for the folder between runs until it reaches its time limit
-(turn this off with `sandscale.keepSandbox`).
+Ctrl+C, closing the terminal or **Stop Run** stops the command in the sandbox too. When it ended, press
+r to run it again.
+
+**What is sent.** The first run sends the folder once (or clones it, when it is a repository on one of
+your organization's source connections; no token enters the box). After that only what changed goes up,
+and a file you delete here is deleted there. **Show What Is Sent** lists it, also offline. Never sent:
+environment and key files (`.env`, `*.pem`, `id_*`, `.npmrc`, `*.tfvars`, cloud credentials), whatever
+is configured, and what git ignores. Leave out more with a `.sandscaleignore` file (written like
+`.gitignore`) or `sandscale.sync.exclude`. Dependencies such as `node_modules` stay here: install them in
+the sandbox once, it keeps them.
+
+**The sandbox** is kept for the folder and ends by itself `sandscale.idleMinutes` after the last run.
+
+**Without a connection** the editor, tasks, debugging and tests here work as always. The status bar says
+"Sandscale: offline", and a run you ask for ends with one line.
 
 ## Status bar
 
 The status bar reads "Sandscale: 2 running, 1,340 h left" (running sandboxes, vCPU-hours left this
 period) and the bell when notices wait; click it to open the Sandscale view. Signed out it reads
-"Sandscale: Sign in". Notices you act on soon (a sandbox ending, a run finished, an approval waiting)
+"Sandscale: Sign in". When the open folder has a sandbox, its state and the time left follow, and the
+click shows it in the view. Notices you act on soon (a sandbox ending, a run finished, an approval waiting)
 appear once; the rest wait behind the bell.
 
 ## Your editor's AI
@@ -93,8 +113,10 @@ editor the Sandscale MCP server:
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `sandscale.region` | home region | Region of new sandboxes (`us`, `eu`) |
-| `sandscale.template` | by language | Template of the sandboxes Run here starts |
+| `sandscale.template` | by language | Template of the sandboxes Run in Sandscale starts |
 | `sandscale.keepSandbox` | on | Reuse one sandbox per folder |
+| `sandscale.idleMinutes` | 30 | How long that sandbox stays after the last run |
+| `sandscale.sync.exclude` | none | More files to leave out, like lines of a `.gitignore` |
 | `sandscale.refreshSeconds` | 60 | How often the view refreshes while the window has focus |
 | `sandscale.apiUrl`, `sandscale.signInUrl`, `sandscale.consoleUrl`, `sandscale.mcpUrl` | Sandscale's | Only for a self-hosted Sandscale |
 

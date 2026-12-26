@@ -112,6 +112,13 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
     }
   }
 
+  /** Where an item is, so the status bar can show the folder's sandbox. */
+  getParent(node: Node): Node | undefined {
+    if (node.kind === 'sandbox') return { kind: 'section', section: 'sandboxes' };
+    if (node.kind === 'section' && UNDER_MORE.includes(node.section)) return { kind: 'section', section: 'more' };
+    return undefined;
+  }
+
   async getChildren(node?: Node): Promise<Node[]> {
     try {
       const client = this.client();

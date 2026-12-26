@@ -99,6 +99,8 @@ export class MockSandscale {
   oddWorkstations: unknown[] = [];
   sshOpened = 0;
   certificates = 0;
+  /** Answers a request itself (true), for tests with sandboxes that really run (test/real-boxes.ts). */
+  hook?: (req: IncomingMessage, res: ServerResponse, body: Buffer) => Promise<boolean>;
 
   constructor(private readonly options: MockOptions = {}) {
     const wss = new WebSocketServer({ noServer: true });
@@ -214,6 +216,7 @@ export class MockSandscale {
     if (p === '/api/v1/regions') {
       return this.json(res, 200, { regions: this.regionsList.map((r) => ({ api_url: this.origin, ...r })) });
     }
+    if (this.hook && (await this.hook(req, res, body))) return;
     // Everything else needs a token this server issued.
     const auth = String(req.headers.authorization ?? '');
     if (!auth.startsWith('Bearer ') || !this.accessTokens.has(auth.slice(7))) return this.json(res, 401, { error: { code: 'unauthorized', message: 'Sign in again.' } });

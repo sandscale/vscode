@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Run in Sandscale, faster and complete.** The first send goes up as one archive; later runs send only
+  what changed, and a file deleted here is deleted in the sandbox. The terminal shows the command, the
+  sandbox and the time it took, follows the output through a dropped connection, and r runs it again.
+  Ctrl+C, closing the terminal and the new **Stop Run** stop the command in the sandbox.
+- **Tasks.** A `sandscale` task can name another task (`task`), and takes `cwd`, `env` and `vault`. npm
+  scripts, make targets, go test and pytest are offered in Run Task. **Run a Task in Sandscale...** runs
+  any shell task there without changing `tasks.json`. A task now ends with the command's exit code.
+- **Run view.** Launch configurations of type `sandscale` run a file or a command (run, not step).
+- **Show What Is Sent** lists what goes up and what stays and why. New: `.sandscaleignore`,
+  `sandscale.sync.exclude` and nested `.gitignore` files. More key and credential files never go up.
+- **The folder's sandbox** ends `sandscale.idleMinutes` (30) after the last run, and a running command
+  keeps it. The status bar shows its state and time left.
+- Run while signed out: signing in comes first, then the run goes on.
+- Without a connection there is one quiet state in the status bar; the message about a finished run in an
+  unfocused window is gone.
+
 ## 0.4.2 (pre-release)
 
 - **One table for every agent.** The setup reads the generator's table in `agent-targets.json`, by this order per agent: (1) Sandscale's own plugin, (2) Sandscale's skills (`sandscale-*` folders) with the MCP configuration, (3) the MCP configuration and a rules file merged between Sandscale's markers.

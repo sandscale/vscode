@@ -6,9 +6,101 @@
 // contributes, shows the signed-out view and asks for nothing from the network.
 
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { MockSandscale } from '../mock-api';
+import { RealBoxes } from '../real-boxes';
+
+const until = async (what: () => boolean | Promise<boolean>, label: string, ms = 30_000) => {
+  const end = Date.now() + ms;
+  while (!(await what())) {
+    if (Date.now() > end) assert.fail(`waited too long: ${label}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+/** Runs a task the way the person does and gives its exit code. */
+async function runTask(task: vscode.Task): Promise<number | undefined> {
+  let code: number | undefined;
+  let over = false;
+  let ended = 0;
+  const a = vscode.tasks.onDidEndTaskProcess((e) => {
+    if (e.execution.task.name === task.name) [code, over] = [e.exitCode, true];
+  });
+  const b = vscode.tasks.onDidEndTask((e) => {
+    if (e.execution.task.name === task.name) ended = Date.now();
+  });
+  await vscode.tasks.executeTask(task);
+  // The exit code comes with or just before the end of the task.
+  await until(() => over || (ended > 0 && Date.now() - ended > 1500), `the task ${task.name}`);
+  a.dispose();
+  b.dispose();
+  return code;
+}
+
+async function runLaunch(folder: vscode.WorkspaceFolder, program: string): Promise<void> {
+  let over = false;
+  const d = vscode.debug.onDidTerminateDebugSession((s) => {
+    if (s.type === 'sandscale') over = true;
+  });
+  assert.equal(await vscode.debug.startDebugging(folder, { type: 'sandscale', request: 'launch', name: 'x', program }), true);
+  await until(() => over, 'the launch');
+  d.dispose();
+}
+
+/**
+ * Tasks and the Run view in the real editor, then the local test: the stand-in Sandscale refuses
+ * every request, then is gone; what is local works as before and nothing pops up.
+ */
+async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promise<void> {
+  const all = await vscode.tasks.fetchTasks();
+  const by = (name: string) => all.find((t) => t.name === name) ?? assert.fail(`no task ${name}: ${all.map((t) => t.name).join(', ')}`);
+  assert.ok(all.some((t) => t.definition.type === 'sandscale' && t.name === 'npm run hello'), 'the scripts are offered');
+  assert.equal(by('npm run hello').group, undefined);
+  assert.equal(await runTask(by('local ok')), 0);
+  assert.equal(await runTask(by('local fails')), 7);
+
+  const mock = new MockSandscale({ devicePolls: 0 });
+  await mock.start(Number(process.env.SANDSCALE_HOST_PORT));
+  mock.notices = []; // the notices a person asked Sandscale for are not what this is about
+  const boxes = new RealBoxes(mock);
+  await vscode.commands.executeCommand('sandscale.signInWithCode');
+  await until(() => mock.requests.some((r) => r.path.startsWith('/oauth2/userinfo')), 'the sign-in');
+  await until(() => shown.some((m) => /signed in as/.test(m)), 'the answer to signing in');
+  shown.length = 0;
+
+  // The reference: the named task's own command, in the sandbox, with its exit code.
+  assert.equal(await runTask(by('remote ref')), 7);
+  assert.deepEqual(boxes.commands, ['echo from-the-task; exit 7']);
+  const box = String(mock.sandboxes[0]?.id);
+  assert.ok(boxes.files(box).includes('package.json'));
+  assert.ok(!boxes.files(box).includes('.env'), 'the environment file stays here');
+  await runLaunch(folder, 'echo launched');
+  assert.equal(boxes.commands.at(-1), 'echo launched');
+
+  for (const how of ['refused', 'gone'] as const) {
+    if (how === 'refused') mock.hook = async (_q, res) => (res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":{"code":"unavailable","message":"down"}}'), true);
+    else await mock.close();
+    await vscode.commands.executeCommand('sandscale.refresh');
+    assert.equal(await runTask(by('local ok')), 0, `${how}: a local task`);
+    assert.equal(await runTask(by('local fails')), 7, `${how}: a local task keeps its exit code`);
+    assert.equal(await runTask(by('remote ref')), 1, `${how}: a Sandscale task fails, it does not hang`);
+    await runLaunch(folder, 'echo launched');
+    await new Promise((r) => setTimeout(r, 500));
+    assert.deepEqual(shown, [], `${how}: nothing pops up`);
+  }
+  boxes.close();
+}
 
 export async function run(): Promise<void> {
+  // Every message this extension shows, from here on (the tests share its vscode module).
+  const shown: string[] = [];
+  const note = (first?: string) => async (...m: unknown[]) => {
+    shown.push(String(m[0]));
+    return first as never;
+  };
+  Object.assign(vscode.window, { showErrorMessage: note(), showWarningMessage: note(), showInformationMessage: note() });
   const ext = vscode.extensions.getExtension('sandscale.sandscale');
   assert.ok(ext, 'the extension is installed in the host');
   await ext.activate();
@@ -21,7 +113,7 @@ export async function run(): Promise<void> {
 
   const cfg = vscode.workspace.getConfiguration('sandscale');
   assert.equal(cfg.get('mcpUrl'), 'https://mcp.sandscale.dev/mcp');
-  assert.equal(cfg.get('apiUrl'), 'https://api.sandscale.dev');
+  assert.equal(cfg.inspect('apiUrl')?.defaultValue, 'https://api.sandscale.dev');
 
   // The sandbox file system is live (a provider answers, not "no file system provider"): signed out it
   // says so as a permissions error instead of failing to resolve the scheme.
@@ -31,12 +123,23 @@ export async function run(): Promise<void> {
   );
   assert.equal(ext.packageJSON.version, '0.4.2');
 
+  assert.deepEqual(shown, [], 'starting shows no message');
+  assert.ok((ext.packageJSON.contributes.debuggers as { type: string }[]).some((d) => d.type === 'sandscale'));
+  assert.ok((ext.packageJSON.contributes.taskDefinitions as { type: string }[]).some((d) => d.type === 'sandscale'));
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox']) assert.ok(registered.has(c), c);
+
   // Signed out, a command that needs the account must not throw to the caller.
   await vscode.commands.executeCommand('sandscale.refresh');
   await vscode.commands.executeCommand('sandscale.showLogs');
   // A command that needs an item of the view, run without one, ends quietly (no raw error, no hang).
   await vscode.commands.executeCommand('sandscale.openTerminal');
   await vscode.commands.executeCommand('sandscale.stop');
+
+  assert.ok(shown.length > 0, 'the message of a command run by hand is seen here, so none seen later means none shown');
+  shown.length = 0;
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder && fs.existsSync(path.join(folder.uri.fsPath, 'package.json')), 'the host has the test folder');
+  await everyday(folder, shown);
 
   // The package asks the host for no more than the manifest says.
   assert.equal(ext.packageJSON.enabledApiProposals, undefined);

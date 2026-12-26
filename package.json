@@ -42,16 +42,17 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Run here in Sandscale uploads files of the folder; it is off in an untrusted folder."
+      "description": "Run in Sandscale uploads files of the folder; it is off in an untrusted folder."
     },
     "virtualWorkspaces": {
       "supported": "limited",
-      "description": "The Sandscale view and the files of a sandbox work in a virtual workspace; sending a folder and Run here need a folder on this machine."
+      "description": "The Sandscale view and the files of a sandbox work in a virtual workspace; sending a folder and Run in Sandscale need a folder on this machine."
     }
   },
   "activationEvents": [
     "onStartupFinished",
-    "onFileSystem:sandscale-file"
+    "onFileSystem:sandscale-file",
+    "onDebugResolve:sandscale"
   ],
   "contributes": {
     "viewsContainers": {
@@ -89,23 +90,117 @@
     "taskDefinitions": [
       {
         "type": "sandscale",
-        "required": [
-          "command"
-        ],
         "properties": {
           "command": {
             "type": "string",
-            "description": "The command to run in a Sandscale sandbox, in /workspace."
+            "description": "The command to run in the folder's Sandscale sandbox. Give this or task."
+          },
+          "task": {
+            "type": "string",
+            "description": "The label of another task of this folder: its command, directory and plain variables run in the sandbox. That task itself stays as it is."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Directory of the folder to run in (default: the folder)."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Plain variables for the command. One that looks like a secret is not sent: keep it in Sandscale Vault and use vault."
+          },
+          "vault": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables from Sandscale Vault, by name only: { \"API_KEY\": \"secret/app#key\" }. The value never passes through this editor. The task gets a sandbox of its own."
           },
           "template": {
             "type": "string",
-            "description": "The template of a new sandbox (default: the sandscale.template setting)."
+            "description": "The template of the sandbox (default: the sandscale.template setting). The task gets a sandbox of its own."
           },
           "upload": {
             "type": "boolean",
-            "description": "Upload the workspace folder first (default true)."
+            "description": "Send what changed in the folder first (default true)."
           }
         }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "sandscale",
+        "label": "Sandscale",
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "A file of this folder, or a command. It runs in the folder's Sandscale sandbox; it does not stop at breakpoints.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Arguments, each passed as it is.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Directory of the folder to run in (default: the folder).",
+                "default": "${workspaceFolder}"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Plain variables for the program. One that looks like a secret is not sent."
+              },
+              "vault": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Variables from Sandscale Vault, by name only: { \"API_KEY\": \"secret/app#key\" }."
+              },
+              "template": {
+                "type": "string",
+                "description": "The template of the sandbox (default: the sandscale.template setting)."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "sandscale",
+            "request": "launch",
+            "name": "Run in Sandscale",
+            "program": "${file}",
+            "args": [],
+            "cwd": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Sandscale: Run in Sandscale",
+            "description": "Run a file or a command in the folder's Sandscale sandbox (run, not step)",
+            "body": {
+              "type": "sandscale",
+              "request": "launch",
+              "name": "Run in Sandscale",
+              "program": "^\"\\${file}\"",
+              "args": [],
+              "cwd": "^\"\\${workspaceFolder}\""
+            }
+          }
+        ]
       }
     ],
     "commands": [
@@ -249,6 +344,29 @@
         "title": "Run a command in Sandscale",
         "category": "Sandscale",
         "icon": "$(cloud)"
+      },
+      {
+        "command": "sandscale.runTask",
+        "title": "Run a task in Sandscale...",
+        "category": "Sandscale",
+        "icon": "$(cloud)"
+      },
+      {
+        "command": "sandscale.stopRun",
+        "title": "Stop run",
+        "category": "Sandscale",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "sandscale.showSent",
+        "title": "Show what is sent",
+        "category": "Sandscale",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "sandscale.showFolderBox",
+        "title": "Show this folder's sandbox",
+        "category": "Sandscale"
       },
       {
         "command": "sandscale.registerMcp",
@@ -894,14 +1012,14 @@
       "editor/title/run": [
         {
           "command": "sandscale.runFile",
-          "when": "sandscale.signedIn && resourceScheme == file && isWorkspaceTrusted",
+          "when": "resourceScheme == file && isWorkspaceTrusted",
           "group": "navigation@9"
         }
       ],
       "explorer/context": [
         {
           "command": "sandscale.runFile",
-          "when": "sandscale.signedIn && !explorerResourceIsFolder && isWorkspaceTrusted",
+          "when": "!explorerResourceIsFolder && isWorkspaceTrusted",
           "group": "sandscale@1"
         },
         {
@@ -1001,11 +1119,27 @@
         },
         {
           "command": "sandscale.runFile",
-          "when": "sandscale.signedIn && isWorkspaceTrusted"
+          "when": "isWorkspaceTrusted"
         },
         {
           "command": "sandscale.runCommand",
-          "when": "sandscale.signedIn && isWorkspaceTrusted"
+          "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "sandscale.runTask",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.stopRun",
+          "when": "sandscale.running"
+        },
+        {
+          "command": "sandscale.showSent",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.showFolderBox",
+          "when": "sandscale.signedIn"
         },
         {
           "command": "sandscale.showInbox",
@@ -1206,12 +1340,28 @@
         "sandscale.template": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Template of the sandboxes Run here in Sandscale starts (for example `builtin:python`). Empty: chosen from the file's language."
+          "markdownDescription": "Template of the sandboxes Run in Sandscale starts (for example `builtin:python`). Empty: chosen from the file's language."
         },
         "sandscale.keepSandbox": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Run here in Sandscale reuses one sandbox per folder instead of starting a new one each time. Sandboxes stop at their time limit either way."
+          "markdownDescription": "Run in Sandscale reuses one sandbox per folder instead of starting a new one each time. Sandboxes stop at their time limit either way."
+        },
+        "sandscale.idleMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 5,
+          "maximum": 1440,
+          "markdownDescription": "How long the folder's sandbox stays after the last run before it ends by itself, in minutes (never past your organization's maximum). A running command keeps it."
+        },
+        "sandscale.sync.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "More files that Run in Sandscale leaves out, written like lines of a `.gitignore`. What `.gitignore` and `.sandscaleignore` ignore, and key and environment files, stay here in any case. See **Sandscale: Show What Is Sent**."
         },
         "sandscale.refreshSeconds": {
           "type": "number",
