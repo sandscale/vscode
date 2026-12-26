@@ -58,6 +58,15 @@ export class Uri {
   static from(c: { scheme: string; path: string; query?: string }): Uri {
     return new Uri(c.scheme, c.path, c.query ?? '');
   }
+  static file(path: string): Uri {
+    return new Uri('file', path, '');
+  }
+  static joinPath(base: Uri, ...parts: string[]): Uri {
+    return new Uri(base.scheme, [base.path.replace(/\/$/, ''), ...parts].join('/'), base.query);
+  }
+  get fsPath(): string {
+    return this.path;
+  }
   static parse(s: string): Uri {
     const u = new URL(s);
     return new Uri(u.protocol.replace(/:$/, ''), u.pathname, u.search.replace(/^\?/, ''));
@@ -86,16 +95,57 @@ export class TestMessage {
   constructor(readonly message: string) {}
 }
 
+/** Messages shown to the person: a test that nothing pops up reads this. */
+export const shown: string[] = [];
+
 export const window = {
   state: { focused: true },
-  showInformationMessage: async () => undefined,
-  showWarningMessage: async () => undefined,
-  showErrorMessage: async () => undefined,
+  showInformationMessage: async (...m: unknown[]) => void shown.push(String(m[0])),
+  showWarningMessage: async (...m: unknown[]) => void shown.push(String(m[0])),
+  showErrorMessage: async (...m: unknown[]) => void shown.push(String(m[0])),
 };
 
 export const workspace = {} as any;
 export const commands = {} as any;
 export const env = {} as any;
+
+export const tasks = {} as any;
+export const debug = {} as any;
+
+export class ShellExecution {
+  commandLine?: string;
+  command?: unknown;
+  args?: unknown[];
+  options?: any;
+  constructor(line: unknown, b?: any, c?: any) {
+    if (Array.isArray(b)) [this.command, this.args, this.options] = [line, b, c];
+    else [this.commandLine, this.options] = [line as string, b];
+  }
+}
+export class ProcessExecution {
+  constructor(
+    readonly process: string,
+    readonly args: string[] = [],
+  ) {}
+}
+export class CustomExecution {
+  constructor(readonly callback: (def?: unknown) => Promise<unknown>) {}
+}
+export class Task {
+  detail?: string;
+  group?: unknown;
+  constructor(
+    public definition: any,
+    readonly scope: any,
+    public name: string,
+    public source: string,
+    public execution?: unknown,
+    public problemMatchers: string[] = [],
+  ) {}
+}
+export class DebugAdapterInlineImplementation {
+  constructor(readonly implementation: unknown) {}
+}
 
 export enum FileType {
   Unknown = 0,
