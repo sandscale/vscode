@@ -14,6 +14,7 @@ import { guarded } from './commands';
 import { runCommandFor } from './project';
 import { registerDebug } from './run/debug';
 import { Runner, type FolderBox } from './run/runner';
+import { registerRepo } from './repoui';
 import { registerSent } from './run/sent';
 import { pickTask, provideTasks, resolveTask, TASK_TYPE } from './run/tasks';
 import { stepPick } from './steps';
@@ -88,7 +89,8 @@ export function registerRunHere(app: App, runner: Runner = new Runner(app)): vsc
       resolveTask: (task) => resolveTask(runner, task),
     }),
     ...registerDebug(runner),
-    ...registerSent((fn) => guarded(app, fn)),
+    ...registerSent((fn) => guarded(app, fn), app.context.workspaceState),
+    ...registerRepo((fn) => guarded(app, fn), app.context.workspaceState),
   ];
   const explorer = new TestExplorer(app, runner, (fn) => async () => guarded(app, fn)());
   tests = explorer;

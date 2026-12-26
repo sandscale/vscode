@@ -12,6 +12,7 @@ import { guarded } from '../commands';
 import type { Node } from '../model';
 import type { ProjectHook, Runner } from '../run/runner';
 import { hashOf } from '../run/sync';
+import { idleChosen, REPO_IDLE_CAP } from '../repo';
 import { stepPick } from '../steps';
 import type { LaunchOptions } from '../wizard';
 import { consentFor, consentKey, covers, describe, fit, isPreset, presetNames, without, type Consent } from './apply';
@@ -103,6 +104,11 @@ export class ProjectSettings implements ProjectHook {
         ignored = [...ignored, ...f.ignored];
         mine = lo.network?.default;
       }
+    }
+    // A file of the repository does not keep a sandbox for long: its idle time is cut, unless the person chose one.
+    if (values.idleMinutes !== undefined && values.idleMinutes > REPO_IDLE_CAP && !idleChosen()) {
+      ignored = [...ignored, `idleMinutes is cut to ${REPO_IDLE_CAP} (set sandscale.idleMinutes to keep a sandbox longer)`];
+      values = { ...values, idleMinutes: REPO_IDLE_CAP };
     }
     for (const i of ignored) line(`Not used from ${file.rel}: ${i}.`);
     return { values, file, ...(mine ? { mine } : {}) };

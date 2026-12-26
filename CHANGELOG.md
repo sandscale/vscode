@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **What a folder asks for waits for your yes.** Vault secrets named by a task, and the settings
+  `sandscale.tests.command`, `sandscale.tests.shards` and `sandscale.idleMinutes` when they come from the
+  folder's `.vscode/settings.json`, are shown once and used only after you allow that exact value.
+  Your own user settings need no question. **Use Settings and Vault Secrets of This Folder...** decides again.
+- **A `.yarnrc.yml` or `.yarnrc` with a token or password** (a `...AuthToken` or `...Password` key with a
+  value that is not a `${VARIABLE}`) is not sent. One line says so; **Choose What To Do With .yarnrc.yml...**
+  sends it, or keeps it here and points to Vault. The choice holds until the file changes.
+- **Idle time asked for by a repository** (a project file or the folder's settings) is cut to 120 minutes,
+  unless your own `sandscale.idleMinutes` is higher.
 - **Every test in the Test Explorer.** Files, suites and tests of go test, pytest, Vitest, Jest and
   node --test are read from the source, also offline, and run one by one or all together. Each has its
   result and time; a failure shows expected and actual at the failing line. **Discover tests with the

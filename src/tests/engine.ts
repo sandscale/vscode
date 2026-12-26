@@ -12,6 +12,7 @@ import { readSettings, type App } from '../app';
 import type { TestKind } from '../project';
 import { followRun, type OutputStream } from '../run/follow';
 import { boxGone, RUN_TIMEOUT_SECONDS, type FolderBox, type Runner, type RunSink } from '../run/runner';
+import { settleRepoSettings } from '../repo';
 import { Cancelled, printable } from '../run/sync';
 import { balance, shardsSetting, unitOf, wantedShards } from './balance';
 import type { ExtraBoxes } from './boxes';
@@ -114,6 +115,7 @@ const timesKey = (g: Group) => `sandscale.tests.times:${g.folder.uri.toString()}
  */
 export async function runGroup(engine: Engine, g: Group, parallel: boolean, sink: RunSink, mark: Mark): Promise<boolean | undefined> {
   const { app, runner, boxes } = engine;
+  await settleRepoSettings();
   const settings = readSettings();
   const root = g.folder.uri.fsPath;
   const title = `${KIND_NAMES[g.kind]} tests`;
@@ -298,6 +300,7 @@ async function summary(client: Sandscale, box: FolderBox, used: { id: string; ow
 
 /** The real names of a folder's tests, listed by the project's own runner in the folder's sandbox. Undefined: stopped, or the runner has no list. */
 export async function listTests(engine: Engine, folder: vscode.WorkspaceFolder, kind: TestKind, rels: string[], sink: RunSink): Promise<Report | undefined> {
+  await settleRepoSettings();
   const module = kind === 'go' ? await goModule(folder.uri.fsPath) : '';
   const base = `/tmp/sandscale-tests-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}-list`;
   const step = listStep(kind, rels, base, readSettings().testsCommand);

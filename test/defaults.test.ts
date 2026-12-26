@@ -305,7 +305,7 @@ describe('in the editor', () => {
     ws.workspaceFolders = [folder];
     ws.textDocuments = [];
     ws.getWorkspaceFolder = () => folder;
-    ws.getConfiguration = () => ({ get: (k: string, d: unknown) => set[k] ?? settings[k] ?? d, inspect: (k: string) => ({ key: k, workspaceValue: set[k] }) });
+    ws.getConfiguration = () => ({ get: (k: string, d: unknown) => set[k] ?? settings[k] ?? d, inspect: (k: string) => ({ key: k, globalValue: set[k] }) });
     ws.registerTextDocumentContentProvider = () => ({ dispose: () => undefined });
     ws.openTextDocument = async (u: vscode.Uri) => ({ uri: u, positionAt: (n: number) => new vscode.Position(0, n) });
     ws.fs = { writeFile: async (u: vscode.Uri, b: Uint8Array) => fs.writeFileSync(u.fsPath, b) };
@@ -393,6 +393,15 @@ describe('in the editor', () => {
     assert.deepEqual([boxes.created[0]?.template_id, boxes.created[0]?.ttl_seconds], ['builtin:go', 600]);
     await run('true', { template: 'builtin:python' });
     assert.equal(boxes.created[1]?.template_id, 'builtin:python');
+  });
+  it('cuts the idle time a project file asks for to two hours, unless the person chose one', async () => {
+    put(block({ idleMinutes: 480 }));
+    const r = await run();
+    assert.equal(boxes.created[0]?.ttl_seconds, 7200);
+    assert.match(r.text, /Not used from \.devcontainer\/devcontainer\.json: idleMinutes is cut to 120/);
+    Object.assign(set, { idleMinutes: 600 });
+    await run('true', { template: 'builtin:python' });
+    assert.equal(boxes.created[1]?.ttl_seconds, 36000);
   });
   it('names a changed file on the sandbox that keeps running', async () => {
     put(block({ template: 'builtin:node' }));

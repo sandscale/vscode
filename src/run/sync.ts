@@ -104,6 +104,7 @@ function names(list: readonly string[], n = 5): string {
 export function leftOutLines(s: Selection): string[] {
   const out: string[] = [];
   if (s.skippedSecret.length) out.push(yellow(`Not uploaded (key or environment files): ${names(s.skippedSecret)}`));
+  if (s.withToken.length) out.push(dim(`Not uploaded (holds a token): ${names(s.withToken.map((t) => t.rel))}. "Sandscale: Choose What To Do With .yarnrc.yml" sends it, or keep the token in Vault.`));
   if (s.skippedLarge.length) out.push(yellow(`Not uploaded (over 20 MB): ${names(s.skippedLarge)}`));
   if (s.truncated) out.push(yellow(`The folder is larger than 5000 files or 100 MB; ${plural(s.overCap.length, 'file')} not uploaded.`));
   return out;

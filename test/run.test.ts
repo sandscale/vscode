@@ -17,6 +17,8 @@ import { makeClient } from '../src/client';
 import { deviceSignIn } from '../src/oauth';
 import { Session } from '../src/session';
 import { RunAdapter } from '../src/run/debug';
+import { listFolder } from '../src/project';
+import { chooseTokenFiles } from '../src/repo';
 import { failureLine, Runner, type RunSpec } from '../src/run/runner';
 import { boxStatus } from '../src/run/status';
 import { detect, findTask, provideTasks, resolveTask, specOf } from '../src/run/tasks';
@@ -58,6 +60,9 @@ let folder: vscode.WorkspaceFolder;
 let commands: string[];
 let logged: string[];
 let onSignIn: () => Promise<void>;
+/** What the quick pick is told to pick, in order (a label part); `asked` keeps what it showed. */
+let answers: (string | undefined)[] = [];
+let asked: { title: string; placeholder: string; items: string[] }[] = [];
 
 const put = (rel: string, text: string) => {
   const f = path.join(folder.uri.fsPath, rel);
@@ -80,6 +85,27 @@ async function setup(signIn = true): Promise<void> {
   fake.workspace.getWorkspaceFolder = () => folder;
   commands = [];
   logged = [];
+  answers = [];
+  asked = [];
+  fake.window.createQuickPick = () => {
+    let accept: () => void;
+    let hide: () => void;
+    return {
+      items: [], activeItems: [], selectedItems: [],
+      onDidTriggerButton: () => undefined,
+      onDidAccept: (h: () => void) => (accept = h),
+      onDidHide: (h: () => void) => (hide = h),
+      dispose: () => undefined,
+      show() {
+        asked.push({ title: this.title, placeholder: this.placeholder, items: this.items.map((i: any) => i.label) });
+        const a = answers.shift();
+        const pick = a === undefined ? undefined : this.items.find((i: any) => i.label.includes(a));
+        if (a !== undefined && !pick) assert.fail(`no "${a}" among ${this.items.map((i: any) => i.label).join(' | ')}`);
+        this.selectedItems = pick ? [pick] : [];
+        setTimeout(() => (pick ? accept() : hide()));
+      },
+    } as any;
+  };
   fake.shown.length = 0;
   const secrets = new Map<string, string>();
   const store = mem();
@@ -169,6 +195,32 @@ describe('a run', () => {
     assert.match(plain(term.text), /two/);
     assert.match(plain(term.text), /Deleted 3 files in the sandbox that are gone here/);
     assert.equal(boxes.created.length, 1, 'one sandbox for the folder');
+  });
+
+  it('keeps a .yarnrc.yml with a token here until the person sends it, and asks again when it changes', async () => {
+    put('app.py', 'print(1)\n');
+    put('.yarnrc.yml', 'nodeLinker: node-modules\nnpmRegistries:\n  "https://r.example":\n    npmAuthToken: abc123\n');
+    const first = await run('true');
+    assert.equal(first.code, 0);
+    assert.deepEqual(boxes.files(box()), ['app.py']);
+    assert.match(plain(first.term.text), /Not uploaded \(holds a token\): \.yarnrc\.yml\. "Sandscale: Choose What To Do With \.yarnrc\.yml"/);
+    // Sent after the person said so.
+    answers = ['Send .yarnrc.yml'];
+    const s = await listFolder(folder.uri.fsPath, undefined, { sendTokenFiles: () => false });
+    assert.equal(await chooseTokenFiles(app.context.workspaceState, folder, s.withToken), 'it is sent from now on, until it changes');
+    assert.match(asked[0]?.items.join('|') ?? '', /Send \.yarnrc\.yml \(contains a token\)\|Use Vault instead/);
+    await run('true');
+    assert.deepEqual(boxes.files(box()), ['.yarnrc.yml', 'app.py']);
+    // A changed file is a new question: it goes away again.
+    put('.yarnrc.yml', 'npmAuthToken: another\n');
+    await run('true');
+    assert.deepEqual(boxes.files(box()), ['app.py']);
+  });
+
+  it('sends a .yarnrc.yml that only names the token by a variable', async () => {
+    put('.yarnrc.yml', 'npmAuthToken: "${NPM_TOKEN}"\nnodeLinker: node-modules\n');
+    await run('true');
+    assert.deepEqual(boxes.files(box()), ['.yarnrc.yml']);
   });
 
   it('leaves what a command made in the sandbox alone', async () => {
@@ -379,13 +431,41 @@ describe('tasks', () => {
     assert.equal(findTask([asTask({ type: 'sandscale' }, 'loop')], 'loop', folder), undefined, 'never itself');
   });
 
-  it('gives a task with Vault secrets a sandbox of its own, by reference only', async () => {
+  it('gives a task with Vault secrets a sandbox of its own, by reference only, after the person allowed them', async () => {
+    answers = ['Give them'];
     const t = resolveTask(runner, asTask({ type: 'sandscale', command: 'true', vault: { API_KEY: 'secret/app#key' } }, 'v')) as vscode.Task;
     await runTask(t);
     assert.equal(runner.linked(folder), undefined);
     assert.match(JSON.stringify(boxes.created[0]), /secret\/app/);
     await run('true');
     assert.equal(boxes.created.length, 2);
+  });
+
+  it('starts nothing for a task whose Vault secrets were not allowed, and asks only once per list', async () => {
+    answers = ['Do not give'];
+    const first = await runner.runTo({ folder, command: 'true', title: 'v', vault: [{ name: 'API_KEY', path: 'secret/app', field: 'key' }] }, new Term(true));
+    assert.equal(first, 1);
+    assert.equal(boxes.created.length, 0);
+    assert.match(asked[0]?.placeholder ?? '', /API_KEY \(secret\/app#key\)/);
+    // The answer holds: no second question, no sandbox.
+    const again = new Term(true);
+    assert.equal(await runner.runTo({ folder, command: 'true', title: 'v', vault: [{ name: 'API_KEY', path: 'secret/app', field: 'key' }] }, again), 1);
+    assert.equal(asked.length, 1);
+    assert.match(plain(again.text), /Nothing was started/);
+    assert.equal(boxes.created.length, 0);
+    // Other secrets are a new question, however the first was answered.
+    answers = ['Give them'];
+    const other = await runner.runTo({ folder, command: 'true', title: 'v', vault: [{ name: 'API_KEY', path: 'secret/other', field: 'key' }] }, new Term(true));
+    assert.equal(other, 0);
+    assert.equal(asked.length, 2);
+    assert.equal(boxes.created.length, 1);
+  });
+
+  it('a closed question is a no: the task does not start', async () => {
+    answers = [undefined];
+    const code = await runner.runTo({ folder, command: 'true', title: 'v', vault: [{ name: 'K', path: 'secret/a', field: 'f' }] }, new Term(true));
+    assert.equal(code, 1);
+    assert.equal(boxes.created.length, 0);
   });
 
   it('offers scripts, targets and tests without a group, reading only', async () => {
