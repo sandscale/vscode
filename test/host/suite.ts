@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { TestExplorer } from '../../src/tests/explorer';
 import { MockSandscale } from '../mock-api';
 import { RealBoxes } from '../real-boxes';
 
@@ -59,6 +60,85 @@ async function runLaunch(folder: vscode.WorkspaceFolder, program: string): Promi
   d.dispose();
 }
 
+/** What the runs of the Test Explorer did, seen through the controller's own calls. */
+interface Seen {
+  marks: Map<string, { state: string; messages: vscode.TestMessage[] }>;
+  output: string;
+  ended: boolean;
+}
+function watchRuns(ctrl: vscode.TestController): Seen[] {
+  const runs: Seen[] = [];
+  const create = ctrl.createTestRun.bind(ctrl);
+  ctrl.createTestRun = (...a: Parameters<typeof create>) => {
+    const run = create(...a);
+    const seen: Seen = { marks: new Map(), output: '', ended: false };
+    runs.push(seen);
+    return new Proxy(run, {
+      get(t, k) {
+        const v = Reflect.get(t, k) as unknown;
+        if (typeof v !== 'function') return v;
+        return (...args: unknown[]) => {
+          if (k === 'appendOutput') seen.output += String(args[0]);
+          else if (k === 'end') seen.ended = true;
+          else if (['passed', 'failed', 'errored', 'skipped'].includes(String(k))) seen.marks.set((args[0] as vscode.TestItem).id, { state: String(k), messages: ([] as vscode.TestMessage[]).concat((args[1] as vscode.TestMessage) ?? []) });
+          return (v as (...x: unknown[]) => unknown).apply(t, args);
+        };
+      },
+    });
+  };
+  return runs;
+}
+const labels = (c: vscode.TestItemCollection): string[] => {
+  const out: string[] = [];
+  c.forEach((i) => out.push(i.label));
+  return out;
+};
+function at(tests: TestExplorer, ...names: string[]): vscode.TestItem {
+  let items = tests.ctrl.items;
+  let found: vscode.TestItem | undefined;
+  for (const n of names) {
+    const hits: vscode.TestItem[] = [];
+    items.forEach((i) => void (i.label === n && hits.push(i)));
+    found = hits[0] ?? assert.fail(`no ${n}: ${labels(items).join(', ')}`);
+    items = found.children;
+  }
+  return found ?? assert.fail('no names');
+}
+const stateOf = (s: Seen | undefined, i: vscode.TestItem) => s?.marks.get(i.id)?.state;
+
+/** The Test Explorer in the real editor: its own commands start the runs. */
+async function testing(tests: TestExplorer, runs: Seen[], boxes: RealBoxes): Promise<void> {
+  const end = async (n: number, what: string) => {
+    await until(() => runs.length >= n && runs[n - 1]?.ended === true, what);
+    return runs[n - 1];
+  };
+  // The default profile: the folder's sandbox.
+  await vscode.commands.executeCommand('testing.runAll');
+  const one = await end(1, 'the run of all tests');
+  const wrong = at(tests, 'folder', 't/sum.test.js', 'sum', 'is wrong');
+  assert.equal(stateOf(one, wrong), 'failed');
+  assert.equal(stateOf(one, at(tests, 'folder', 't/sum.test.js', 'sum', 'adds')), 'passed');
+  assert.equal(stateOf(one, at(tests, 'folder', 't/loop.test.js', 'loop ${...}', 'loop two')), 'passed');
+  const m = one?.marks.get(wrong.id)?.messages[0];
+  assert.deepEqual([m?.expectedOutput, m?.actualOutput, m?.location?.range.start.line], ['3', '2', 5]);
+  assert.ok(m?.location?.uri.fsPath.endsWith(path.join('folder', 't', 'sum.test.js')));
+  assert.equal(boxes.forks.length, 0);
+
+  // Rerun Failed Tests runs only the one that failed.
+  await vscode.commands.executeCommand('testing.reRunFailTests');
+  const again = await end(2, 'the rerun of the failed test');
+  assert.deepEqual([...(again?.marks ?? [])].map(([id, x]) => [id, x.state]), [[wrong.id, 'failed']]);
+
+  // The parallel profile, as the editor calls it.
+  const token = new vscode.CancellationTokenSource().token;
+  await Promise.resolve(tests.parallel.runHandler(new vscode.TestRunRequest(undefined, undefined, tests.parallel), token));
+  const three = await end(3, 'the parallel run');
+  assert.equal(stateOf(three, wrong), 'failed');
+  assert.match(three?.output ?? '', /shard 3:/);
+  assert.equal(boxes.forks[0]?.requested, 2);
+  assert.deepEqual(boxes.copies, [], 'no copy is left');
+}
+
 const CONTAINER = '// The container\n{\n\t"image": "debian", // small\n\t"postCreateCommand": "exit 1"\n}\n';
 
 /** Save Project Defaults in the real editor: the diff opens with the proposal, and only the pick writes. */
@@ -92,7 +172,7 @@ async function projectDefaults(folder: vscode.WorkspaceFolder, how: 'cancel' | '
  * Tasks and the Run view in the real editor, then the local test: the stand-in Sandscale refuses
  * every request, then is gone; what is local works as before and nothing pops up.
  */
-async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promise<void> {
+async function everyday(folder: vscode.WorkspaceFolder, shown: string[], tests: TestExplorer): Promise<void> {
   const all = await vscode.tasks.fetchTasks();
   const by = (name: string) => all.find((t) => t.name === name) ?? assert.fail(`no task ${name}: ${all.map((t) => t.name).join(', ')}`);
   assert.ok(all.some((t) => t.definition.type === 'sandscale' && t.name === 'npm run hello'), 'the scripts are offered');
@@ -118,6 +198,8 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
   await runLaunch(folder, 'echo launched');
   assert.equal(boxes.commands.at(-1), 'echo launched');
 
+  const runs = watchRuns(tests.ctrl);
+  await testing(tests, runs, boxes);
   // Project defaults: an unrelated devcontainer.json runs nothing and changes nothing here.
   fs.mkdirSync(path.join(folder.uri.fsPath, '.devcontainer'), { recursive: true });
   fs.writeFileSync(path.join(folder.uri.fsPath, '.devcontainer', 'devcontainer.json'), CONTAINER);
@@ -156,6 +238,15 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
     assert.equal(await runTask(by('remote ref')), 1, `${how}: a Sandscale task fails, it does not hang`);
     assert.equal(await runTask(by('remote serve')), 1, `${how}: so does one with ports`);
     await runLaunch(folder, 'echo launched');
+    // Tests: found as before, a run ends errored with one line of why.
+    await tests.discover(true);
+    assert.equal(at(tests, 'folder', 't/words.test.js').children.size, 1, `${how}: tests are found in the source`);
+    const n = runs.length;
+    await vscode.commands.executeCommand('testing.runAll');
+    await until(() => runs[n]?.ended === true, `${how}: the end of a test run`);
+    assert.equal(stateOf(runs[n], at(tests, 'folder', 't/words.test.js', 'upper')), 'errored');
+    assert.equal((runs[n]?.output ?? '').split(/\r?\n/).filter((l) => l.startsWith('Sandscale')).length, 1, runs[n]?.output);
+    await vscode.commands.executeCommand('sandscale.discoverTests');
     await lookAtOpen(1500);
     await projectDefaults(folder, 'cancel');
     await new Promise((r) => setTimeout(r, 500));
@@ -174,7 +265,7 @@ export async function run(): Promise<void> {
   Object.assign(vscode.window, { showErrorMessage: note(), showWarningMessage: note(), showInformationMessage: note() });
   const ext = vscode.extensions.getExtension('sandscale.sandscale');
   assert.ok(ext, 'the extension is installed in the host');
-  await ext.activate();
+  const { tests } = (await ext.activate()) as { tests: TestExplorer };
   assert.equal(ext.isActive, true);
 
   const contributed: string[] = (ext.packageJSON.contributes.commands as { command: string }[]).map((c) => c.command);
@@ -197,7 +288,7 @@ export async function run(): Promise<void> {
   assert.deepEqual(shown, [], 'starting shows no message');
   assert.ok((ext.packageJSON.contributes.debuggers as { type: string }[]).some((d) => d.type === 'sandscale'));
   assert.ok((ext.packageJSON.contributes.taskDefinitions as { type: string }[]).some((d) => d.type === 'sandscale'));
-  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.openInEditor']) assert.ok(registered.has(c), c);
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.discoverTests', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.openInEditor']) assert.ok(registered.has(c), c);
 
   // Signed out, the list of Open in VS Code... says so itself: no message, and closing it ends the command.
   await lookAtOpen(500);
@@ -215,7 +306,10 @@ export async function run(): Promise<void> {
   shown.length = 0;
   const folder = vscode.workspace.workspaceFolders?.[0];
   assert.ok(folder && fs.existsSync(path.join(folder.uri.fsPath, 'package.json')), 'the host has the test folder');
-  await everyday(folder, shown);
+  // Tests are there before anyone signs in.
+  await tests.discover();
+  assert.deepEqual(labels(at(tests, 'folder').children).sort(), ['t/loop.test.js', 't/sum.test.js', 't/words.test.js']);
+  await everyday(folder, shown, tests);
 
   // The package asks the host for no more than the manifest says.
   assert.equal(ext.packageJSON.enabledApiProposals, undefined);

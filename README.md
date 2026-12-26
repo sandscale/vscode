@@ -60,8 +60,7 @@ in yet, signing in comes first and the run goes on.
 
 - **Run view**: a launch configuration of type `sandscale` runs a file or a command with its output in
   the Debug Console. It runs, it does not step.
-- **Test Explorer**: the **Run in Sandscale** profile runs the selected test files and marks each from the
-  test report (go test, pytest, Vitest, Jest, node --test).
+- **Test Explorer**: every test of the folder, run in its sandbox. See [Tests](#tests).
 
 Ctrl+C, closing the terminal or **Stop Run** stops the command in the sandbox too. When it ended, press
 r to run it again.
@@ -78,6 +77,42 @@ the sandbox once, it keeps them.
 
 **Without a connection** the editor, tasks, debugging and tests here work as always. The status bar says
 "Sandscale: offline", and a run you ask for ends with one line.
+
+## Tests
+
+The Test Explorer shows the folder's tests as folder, file, suite and test: go test, pytest, Vitest, Jest
+and node --test. They are read from the source as you type, so nothing is run or installed to see them and
+it works offline. The folder's line says which runner was found and its command.
+
+![Tests over three boxes](docs/screenshots/u3-tests-parallel/run.gif)
+
+- **Run in Sandscale** (the default) runs what you picked, from one test to everything, in the folder's
+  sandbox.
+- **Run in Sandscale (parallel)** spreads the files over the sandbox and copies of it, as they are at that
+  moment, dependencies included. The output arrives live, each line under its shard, and a shard's tests
+  are marked when it is done. The files are dealt by how long they took last time. At the end the run says
+  how many boxes and how many minutes of box time it used.
+- Each test has its result and time; a failure shows expected and actual at the failing line of your file.
+  A test that could not run (its file does not load, a box ended, time ran out) is marked as an error with
+  the reason, not as failed.
+- **Rerun Failed Tests** runs only those, with the default profile; **Rerun Last Run** uses the profile of
+  the last run.
+- Stopping the run stops the commands and the copies. The copies are also stopped when the window closes,
+  and end by themselves within ten minutes when this computer goes away.
+
+`sandscale.tests.shards` sets the number of boxes: `auto` is about one for every 8 test files, 1 to 8, never
+more than your organization may run at once. When there is no room for copies, separate boxes are started
+from a snapshot of the folder, or fewer boxes are used, and the run says so. A snapshot holds only the
+folder: what was installed elsewhere in the sandbox is not in those boxes.
+
+Tests whose names are made at run time (`each`, `parametrize`, subtests, loops) show as one entry until a
+run names them. **Discover tests with the project's runner** lists the real names in the sandbox without
+running the tests (node --test has no such list). A test whose name cannot be known from the source runs
+with its whole file, and the output says so.
+
+A project with its own way to run tests sets `sandscale.tests.command`, for example
+`uv run pytest {tests}`, `pnpm exec vitest run {tests}` or `go test -race {tests}`. Debugging a test stays
+on this computer.
 
 ## Project defaults
 
@@ -203,6 +238,9 @@ editor the Sandscale MCP server:
 | `sandscale.keepSandbox` | on | Reuse one sandbox per folder |
 | `sandscale.idleMinutes` | 30 | How long that sandbox stays after the last run |
 | `sandscale.sync.exclude` | none | More files to leave out, like lines of a `.gitignore` |
+| `sandscale.tests.shards` | `auto` | Boxes of a parallel test run, 1 to 16 |
+| `sandscale.tests.command` | by runner | The test command, with `{tests}` where the picks go |
+| `sandscale.tests.discoverInBox` | off | List tests with the project's runner when the folder opens |
 | `sandscale.refreshSeconds` | 60 | How often the view refreshes while the window has focus |
 | `sandscale.apiUrl`, `sandscale.signInUrl`, `sandscale.consoleUrl`, `sandscale.mcpUrl` | Sandscale's | Only for a self-hosted Sandscale |
 

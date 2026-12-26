@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Every test in the Test Explorer.** Files, suites and tests of go test, pytest, Vitest, Jest and
+  node --test are read from the source, also offline, and run one by one or all together. Each has its
+  result and time; a failure shows expected and actual at the failing line. **Discover tests with the
+  project's runner** lists names that are made at run time.
+- **Tests in parallel.** The profile **Run in Sandscale (parallel)** (it replaces "in parallel shards") spreads
+  the files over copies of the folder's sandbox, with live output for each and a balance from the last
+  times. The copies are stopped when the run ends, is stopped or the window closes. New settings:
+  `sandscale.tests.shards`, `sandscale.tests.command`, `sandscale.tests.discoverInBox`.
 - **Open in VS Code...** lists your workspaces and running sandboxes and opens the one you pick in a new
   window over Remote SSH (**Open in a New Window** on a sandbox in the view does the same). New: sandboxes,
   and stopped workspaces, which start after one question. No SSH key to manage; when your organization

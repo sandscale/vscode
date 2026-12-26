@@ -42,7 +42,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Run in Sandscale uploads files of the folder; it is off in an untrusted folder."
+      "description": "Run in Sandscale uploads files of the folder; it is off in an untrusted folder.",
+      "restrictedConfigurations": [
+        "sandscale.tests.command",
+        "sandscale.tests.discoverInBox"
+      ]
     },
     "virtualWorkspaces": {
       "supported": "limited",
@@ -376,6 +380,11 @@
         "title": "Run a task in Sandscale...",
         "category": "Sandscale",
         "icon": "$(cloud)"
+      },
+      {
+        "command": "sandscale.discoverTests",
+        "title": "Discover tests with the project's runner",
+        "category": "Sandscale"
       },
       {
         "command": "sandscale.stopRun",
@@ -1278,6 +1287,10 @@
           "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
         },
         {
+          "command": "sandscale.discoverTests",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
           "command": "sandscale.stopRun",
           "when": "sandscale.running"
         },
@@ -1530,6 +1543,27 @@
           "default": [],
           "scope": "resource",
           "markdownDescription": "More files that Run in Sandscale leaves out, written like lines of a `.gitignore`. What `.gitignore` and `.sandscaleignore` ignore, and key and environment files, stay here in any case. See **Sandscale: Show What Is Sent**."
+        },
+        "sandscale.tests.shards": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "default": "auto",
+          "minimum": 1,
+          "maximum": 16,
+          "pattern": "^(auto|[1-9]|1[0-6])$",
+          "markdownDescription": "How many boxes **Run in Sandscale (parallel)** spreads the tests over: `auto` (about one for every 8 test files, at most 8) or a number from 1 to 16. The folder's sandbox is the first; the others are copies that are stopped when their share is done. Never more than your organization may run at once."
+        },
+        "sandscale.tests.command": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The command that runs tests in the sandbox, with `{tests}` where the chosen files, names and the report's options go. For example `uv run pytest {tests}`, `pnpm exec vitest run {tests}` or `go test -race {tests}`. Empty: the runner found in the folder."
+        },
+        "sandscale.tests.discoverInBox": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Also list the tests with the project's own runner in the sandbox when the folder opens and on refresh. It starts the folder's sandbox. Off: tests are found in the source, and **Sandscale: Discover tests with the project's runner** does it when you ask."
         },
         "sandscale.refreshSeconds": {
           "type": "number",

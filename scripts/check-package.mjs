@@ -36,7 +36,8 @@ if (!/Apache License\s+Version 2\.0/.test(execFileSync('unzip', ['-p', vsix, 'ex
 if (manifest.enabledApiProposals) problems.push('package.json uses proposed APIs (not allowed on the stores)');
 if (manifest.publisher !== 'sandscale') problems.push(`publisher is ${manifest.publisher}, not sandscale`);
 
-const bundle = execFileSync('unzip', ['-p', vsix, 'extension/dist/extension.js'], { encoding: 'utf8' });
+// The bundle is over 1 MiB, the default most that is read.
+const bundle = execFileSync('unzip', ['-p', vsix, 'extension/dist/extension.js'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const secretShapes = [/nia_[a-z0-9]+_[A-Za-z0-9]{20,}/, /ssmcp_[A-Za-z0-9]{20,}/, /ghp_[A-Za-z0-9]{30,}/, /sk-[A-Za-z0-9]{30,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /mock_(at|rt)_[0-9a-f]{8,}/];
 for (const re of secretShapes) if (re.test(bundle)) problems.push(`the bundle holds something shaped like a credential: ${re}`);
 if (/127\.0\.0\.1:\d{4,5}\/api/.test(bundle)) problems.push('the bundle names a loopback API address');

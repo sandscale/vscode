@@ -1,0 +1,18 @@
+{"t":"start","n":"src/broken.test.js","l":0,"f":"/workspace/src/broken.test.js"}
+{"t":"fail","n":"src/broken.test.js","l":0,"f":"/workspace/src/broken.test.js","y":"test","m":38.766602,"e":{"m":"undefined","s":"undefined"}}
+{"t":"start","n":"math","l":0,"f":"/workspace/src/math.test.js"}
+{"t":"start","n":"adds","l":1,"f":"/workspace/src/math.test.js"}
+{"t":"pass","n":"adds","l":1,"f":"/workspace/src/math.test.js","y":"test","m":0.603037}
+{"t":"start","n":"fails with a diff","l":1,"f":"/workspace/src/math.test.js"}
+{"t":"fail","n":"fails with a diff","l":1,"f":"/workspace/src/math.test.js","y":"test","m":0.786902,"e":{"m":"Expected values to be strictly equal:\n\n2 !== 3\n","s":"AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n2 !== 3\n\n    at TestContext.<anonymous> (file:///workspace/src/math.test.js:7:12)\n    at Test.runInAsyncScope (node:async_hooks:214:14)\n    at Test.run (node:internal/test_runner/test:1047:25)\n    at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)\n    at Test.postRun (node:internal/test_runner/test:1173:19)\n    at Test.run (node:internal/test_runner/test:1101:12)\n    at async Promise.all (index 0)\n    at async Suite.run (node:internal/test_runner/test:1442:7)\n    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)","a":"2","x":"3"}}
+{"t":"start","n":"is skipped","l":1,"f":"/workspace/src/math.test.js"}
+{"t":"pass","n":"is skipped","l":1,"f":"/workspace/src/math.test.js","k":true,"y":"test","m":0.925728}
+{"t":"start","n":"nested \"q\"","l":1,"f":"/workspace/src/math.test.js"}
+{"t":"start","n":"it's (odd) [name] | $x","l":2,"f":"/workspace/src/math.test.js"}
+{"t":"pass","n":"it's (odd) [name] | $x","l":2,"f":"/workspace/src/math.test.js","y":"test","m":0.104118}
+{"t":"pass","n":"nested \"q\"","l":1,"f":"/workspace/src/math.test.js","y":"suite","m":0.20683}
+{"t":"fail","n":"math","l":0,"f":"/workspace/src/math.test.js","y":"suite","m":3.490122,"e":{"m":"undefined","s":"undefined"}}
+{"t":"start","n":"top level","l":0,"f":"/workspace/src/math.test.js"}
+{"t":"pass","n":"top level","l":0,"f":"/workspace/src/math.test.js","y":"test","m":0.139125}
+{"t":"start","n":"math adds","l":0,"f":"/workspace/src/math.test.js"}
+{"t":"pass","n":"math adds","l":0,"f":"/workspace/src/math.test.js","y":"test","m":0.114717}

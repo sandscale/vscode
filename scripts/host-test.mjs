@@ -38,8 +38,13 @@ const folder = join(data, 'folder');
 mkdirSync(join(folder, '.vscode'), { recursive: true });
 mkdirSync(join(data, 'user', 'User'), { recursive: true });
 const origin = `http://127.0.0.1:${port}`;
-writeFileSync(join(data, 'user', 'User', 'settings.json'), JSON.stringify({ 'telemetry.telemetryLevel': 'off', 'task.allowAutomaticTasks': 'off', 'sandscale.apiUrl': origin, 'sandscale.signInUrl': origin }));
+writeFileSync(join(data, 'user', 'User', 'settings.json'), JSON.stringify({ 'telemetry.telemetryLevel': 'off', 'task.allowAutomaticTasks': 'off', 'sandscale.apiUrl': origin, 'sandscale.signInUrl': origin, 'sandscale.tests.shards': 3 }));
 writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'folder', private: true, scripts: { hello: 'echo hello' } }));
+// Tests that need nothing installed: three files for three boxes, one failure.
+mkdirSync(join(folder, 't'));
+writeFileSync(join(folder, 't', 'sum.test.js'), "const assert = require('node:assert/strict');\nconst { describe, it } = require('node:test');\ndescribe('sum', () => {\n  it('adds', () => assert.equal(1 + 1, 2));\n  it('is wrong', () => {\n    assert.equal(1 + 1, 3);\n  });\n});\n");
+writeFileSync(join(folder, 't', 'loop.test.js'), "const { test } = require('node:test');\nfor (const n of ['one', 'two']) test(`loop ${n}`, () => {});\n");
+writeFileSync(join(folder, 't', 'words.test.js'), "const { test } = require('node:test');\ntest('upper', () => {});\n");
 writeFileSync(join(folder, '.env'), 'TOKEN=stays-here\n');
 writeFileSync(
   join(folder, '.vscode', 'tasks.json'),

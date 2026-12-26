@@ -84,10 +84,12 @@ export class Position {
 }
 
 export class Range {
-  constructor(
-    readonly start: Position,
-    readonly end: Position,
-  ) {}
+  readonly start: Position;
+  readonly end: Position;
+  constructor(a: number | Position, b: number | Position, c = 0, d = 0) {
+    this.start = typeof a === 'number' ? new Position(a, b as number) : a;
+    this.end = typeof b === 'number' ? new Position(c, d) : b;
+  }
 }
 
 export class Location {
@@ -99,8 +101,128 @@ export class Location {
 
 export class TestMessage {
   location?: Location;
+  expectedOutput?: string;
+  actualOutput?: string;
   constructor(readonly message: string) {}
+  static diff(message: string, expected: string, actual: string): TestMessage {
+    return Object.assign(new TestMessage(message), { expectedOutput: expected, actualOutput: actual });
+  }
 }
+
+export enum TestRunProfileKind {
+  Run = 1,
+  Debug = 2,
+  Coverage = 3,
+}
+export class TestRunRequest {
+  constructor(
+    readonly include?: TestItem[],
+    readonly exclude?: TestItem[],
+    readonly profile?: unknown,
+  ) {}
+}
+export class CancellationTokenSource {
+  private readonly emitter = new EventEmitter<void>();
+  readonly token = { isCancellationRequested: false, onCancellationRequested: this.emitter.event };
+  cancel(): void {
+    this.token.isCancellationRequested = true;
+    this.emitter.fire();
+  }
+}
+
+export class TestItems {
+  private readonly map = new Map<string, TestItem>();
+  constructor(private readonly owner?: TestItem) {}
+  get size(): number {
+    return this.map.size;
+  }
+  get(id: string): TestItem | undefined {
+    return this.map.get(id);
+  }
+  add(i: TestItem): void {
+    i.parent = this.owner;
+    this.map.set(i.id, i);
+  }
+  delete(id: string): void {
+    const i = this.map.get(id);
+    if (i) i.parent = undefined;
+    this.map.delete(id);
+  }
+  forEach(fn: (i: TestItem) => void): void {
+    for (const i of [...this.map.values()]) fn(i);
+  }
+}
+export class TestItem {
+  parent?: TestItem;
+  description?: string;
+  canResolveChildren = false;
+  range?: Range;
+  readonly children = new TestItems(this);
+  constructor(
+    readonly id: string,
+    public label: string,
+    readonly uri?: Uri,
+  ) {}
+}
+/** One run as the explorer would show it: the last mark of each item and all output. */
+export class TestRun {
+  output = '';
+  ended = false;
+  readonly started_: string[] = [];
+  readonly marks = new Map<string, { state: string; ms?: number; messages: TestMessage[] }>();
+  private set(state: string, i: TestItem, m?: TestMessage | TestMessage[], ms?: number): void {
+    if (this.ended) throw new Error(`${state} after the end of the run`);
+    this.marks.set(i.id, { state, messages: m ? (Array.isArray(m) ? m : [m]) : [], ...(ms !== undefined ? { ms } : {}) });
+  }
+  enqueued(i: TestItem): void {
+    this.set('enqueued', i);
+  }
+  started(i: TestItem): void {
+    this.set('started', i);
+  }
+  skipped(i: TestItem): void {
+    this.set('skipped', i);
+  }
+  passed(i: TestItem, ms?: number): void {
+    this.set('passed', i, undefined, ms);
+  }
+  failed(i: TestItem, m: TestMessage | TestMessage[], ms?: number): void {
+    this.set('failed', i, m, ms);
+  }
+  errored(i: TestItem, m: TestMessage | TestMessage[], ms?: number): void {
+    this.set('errored', i, m, ms);
+  }
+  appendOutput(s: string): void {
+    this.output += s;
+  }
+  end(): void {
+    this.ended = true;
+  }
+}
+export const tests = {
+  createTestController(id: string, label: string) {
+    const profiles: { label: string; run: (r: TestRunRequest, t: unknown) => unknown; isDefault: boolean }[] = [];
+    const runs: TestRun[] = [];
+    return {
+      id,
+      label,
+      items: new TestItems(),
+      profiles,
+      runs,
+      createTestItem: (i: string, l: string, uri?: Uri) => new TestItem(i, l, uri),
+      createRunProfile: (l: string, _k: number, run: (r: TestRunRequest, t: unknown) => unknown, isDefault = false) => {
+        profiles.push({ label: l, run, isDefault });
+        return { dispose() {} };
+      },
+      createTestRun: () => {
+        const r = new TestRun();
+        runs.push(r);
+        return r;
+      },
+      dispose() {},
+    };
+  },
+};
 
 /** Messages shown to the person: a test that nothing pops up reads this. */
 export const shown: string[] = [];
