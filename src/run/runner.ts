@@ -12,6 +12,7 @@ import { readSettings, type App } from '../app';
 import { errorLine, explain, personRequiredText, shortId } from '../model';
 import { startBox, startOptions, valuesOf } from '../defaults/apply';
 import type { ProjectDefaults } from '../defaults/read';
+import { allowVault, capIdle, idleChosen, sendTokenFiles, settleRepoSettings, vaultRefusal } from '../repo';
 import { git, listFolder, repoAddress, templateFor, type Candidate } from '../project';
 import { NotSignedInError } from '../session';
 import { OutputTerminal } from '../terminal';
@@ -184,7 +185,7 @@ export class Runner {
         return undefined;
       },
     );
-    const wanted = (idleIsSet() ? readSettings().idleMinutes : (project ?? readSettings().idleMinutes)) * 60;
+    const wanted = (idleChosen() ? readSettings().idleMinutes : (project !== undefined ? capIdle(project) : readSettings().idleMinutes)) * 60;
     const max = await this.maxTtl;
     return max && max > 0 ? Math.min(wanted, max) : wanted;
   }
@@ -198,6 +199,9 @@ export class Runner {
     const key = this.key(folder, spec);
     // One at a time per sandbox: two runs started together share it instead of starting two.
     return this.locked(key, async () => {
+      // What the folder asks for waits for a yes: its settings, and the Vault secrets of a task.
+      await settleRepoSettings();
+      if (spec.vault?.length && !(await allowVault(this.state, folder, spec.vault, spec.title ?? spec.command ?? 'a task'))) throw new Error(vaultRefusal(spec.vault));
       const kept = readSettings().keepSandbox ? this.state.get<FolderBox>(key) : undefined;
       if (kept) {
         try {
@@ -247,7 +251,7 @@ export class Runner {
     // Known from here on, so a stopped first run does not leave a sandbox nobody remembers.
     if (settings.keepSandbox) await this.state.update(key, box);
     // A task with a sandbox of its own says there what it needs.
-    if (!spec.template && !own.size) this.project?.started(folder, box.id, { ...valuesOf(options), ...(idleIsSet() ? { idleMinutes: settings.idleMinutes } : {}) });
+    if (!spec.template && !own.size) this.project?.started(folder, box.id, { ...valuesOf(options), ...(idleChosen() ? { idleMinutes: settings.idleMinutes } : {}) });
     out.line(dim(`In ${boxLine(record)}`));
     if (spec.upload !== false) await this.first(client, folder, key, box, out, cancelled);
     this.app.tree.refresh();
@@ -268,7 +272,7 @@ export class Runner {
 
   /** Sends what differs since the last send and remembers it. */
   private async send(client: Sandscale, folder: vscode.WorkspaceFolder, key: string, box: FolderBox, out: Lines, cancelled: () => boolean = () => false): Promise<SyncResult> {
-    const selection = await listFolder(folder.uri.fsPath, undefined, { exclude: readSettings().syncExclude });
+    const selection = await listFolder(folder.uri.fsPath, undefined, { exclude: readSettings().syncExclude, sendTokenFiles: sendTokenFiles(this.state, folder) });
     const before = this.state.get<Manifest>(this.manifestKey(key));
     const result = await syncFolder(client, folder.uri.fsPath, box, selection, out, {
       ...(before ? { before } : {}),
@@ -561,12 +565,6 @@ export class Runner {
     t.show(true);
     return term;
   }
-}
-
-/** Whether the person chose sandscale.idleMinutes; its default gives way to the project's value. */
-function idleIsSet(): boolean {
-  const s = vscode.workspace.getConfiguration('sandscale').inspect?.('idleMinutes');
-  return !!s && [s.globalValue, s.workspaceValue, s.workspaceFolderValue].some((v) => v !== undefined);
 }
 
 function notices(raw: Record<string, unknown>): string[] {

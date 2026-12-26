@@ -293,7 +293,7 @@ export async function run(): Promise<void> {
   // Signed out, the list of Open in VS Code... says so itself: no message, and closing it ends the command.
   await lookAtOpen(500);
   assert.deepEqual(shown, []);
-  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.saveProjectDefaults', 'sandscale.showProjectDefaults', 'sandscale.useProjectNetwork']) assert.ok(registered.has(c), c);
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward', 'sandscale.saveProjectDefaults', 'sandscale.showProjectDefaults', 'sandscale.useProjectNetwork', 'sandscale.useRepoSettings', 'sandscale.chooseYarnrc']) assert.ok(registered.has(c), c);
 
   // Signed out, a command that needs the account must not throw to the caller.
   await vscode.commands.executeCommand('sandscale.refresh');

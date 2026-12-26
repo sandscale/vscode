@@ -4,6 +4,7 @@
 import * as vscode from 'vscode';
 import type { Sandbox, Sandscale } from '@sandscale/sdk';
 import { makeClient } from './client';
+import { idleMinutes, repoAware, useApprovalStore } from './repo';
 import { Session } from './session';
 import { ResourcesProvider } from './tree';
 import { checkOrigin } from './urls';
@@ -43,10 +44,10 @@ export function readSettings(): Settings {
     template: c.get<string>('template', ''),
     keepSandbox: c.get<boolean>('keepSandbox', true),
     refreshSeconds: Math.max(15, c.get<number>('refreshSeconds', 60)),
-    idleMinutes: Math.min(1440, Math.max(5, Math.round(Number(c.get<number>('idleMinutes', 30)) || 30))),
+    idleMinutes: idleMinutes(),
     syncExclude: globs(c.get<unknown>('sync.exclude', [])),
-    testsCommand: String(c.get<unknown>('tests.command', '') ?? ''),
-    testsShards: c.get<unknown>('tests.shards', 'auto'),
+    testsCommand: String(repoAware<unknown>('tests.command', '') ?? ''),
+    testsShards: repoAware<unknown>('tests.shards', 'auto'),
     testsDiscoverInBox: c.get<boolean>('tests.discoverInBox', false) === true,
   };
 }
@@ -106,6 +107,7 @@ export class App implements vscode.Disposable {
     readonly version: string,
     private readonly fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   ) {
+    useApprovalStore(context.workspaceState);
     this.output = vscode.window.createOutputChannel('Sandscale');
     this.session = new Session(context.secrets, context.globalState, () => checkOrigin(readSettings().signInUrl, 'sandscale.signInUrl'), fetchImpl);
     this.tree = new ResourcesProvider(() => this.client(), { onError: (where, e) => this.log(`${where}: ${explain(e).details}`) });

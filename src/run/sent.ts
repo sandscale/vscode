@@ -8,6 +8,7 @@ import * as vscode from 'vscode';
 import { readSettings } from '../app';
 import { bytes } from '../model';
 import { listFolder, type LeftOutBy, type Selection } from '../project';
+import { sendTokenFiles } from '../repo';
 import { stepPick } from '../steps';
 import { printable } from './sync';
 
@@ -40,6 +41,7 @@ export function leftOut(s: Selection): Group[] {
   const by = (b: LeftOutBy) => s.ignored.filter((i) => i.by === b).map((i) => i.rel);
   return [
     { label: 'Key or environment files: these never go up, whatever is configured', names: s.skippedSecret },
+    { label: 'Hold a token: "Sandscale: Choose What To Do With .yarnrc.yml" sends them', names: s.withToken.map((t) => t.rel) },
     { label: 'Over 20 MB', names: s.skippedLarge },
     { label: 'Over the limit of 5,000 files or 100 MB', names: s.overCap },
     ...(['sandscaleignore', 'setting', 'git', 'folder'] as const).map((b) => ({ label: REASONS[b], names: by(b) })),
@@ -73,7 +75,7 @@ export function sentDocument(folder: string, s: Selection): string {
   return out.join('\n');
 }
 
-export function registerSent(guard: (fn: (...args: never[]) => Promise<unknown>) => (...args: never[]) => unknown): vscode.Disposable[] {
+export function registerSent(guard: (fn: (...args: never[]) => Promise<unknown>) => (...args: never[]) => unknown, state: vscode.Memento): vscode.Disposable[] {
   const texts = new Map<string, string>();
   const changed = new vscode.EventEmitter<vscode.Uri>();
   return [
@@ -90,7 +92,7 @@ export function registerSent(guard: (fn: (...args: never[]) => Promise<unknown>)
           if (!folders.length) throw new Error('Open a folder first.');
           return;
         }
-        const s = await listFolder(folder.uri.fsPath, undefined, { exclude: readSettings().syncExclude, explain: true });
+        const s = await listFolder(folder.uri.fsPath, undefined, { exclude: readSettings().syncExclude, explain: true, sendTokenFiles: sendTokenFiles(state, folder) });
         const total = s.files.reduce((n, f) => n + f.size, 0);
         const items = [
           { label: `$(cloud-upload) ${count(s.files.length)}, ${bytes(total)}`, description: 'sent to the sandbox', value: 0, available: true },

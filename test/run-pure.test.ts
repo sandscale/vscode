@@ -162,7 +162,7 @@ describe('what is sent of a folder', () => {
 
   it('writes names to the terminal without their control characters', () => {
     assert.equal(printable('a\x1b]0;evil\x07\n.txt'), 'a?]0;evil??.txt');
-    assert.ok(!sentDocument('x\x1b[2J', { files: [], skippedSecret: ['\x1b[31m.env'], skippedLarge: [], overCap: [], ignored: [], truncated: false } as unknown as Selection).includes('\x1b'));
+    assert.ok(!sentDocument('x\x1b[2J', { files: [], withToken: [], skippedSecret: ['\x1b[31m.env'], skippedLarge: [], overCap: [], ignored: [], truncated: false } as unknown as Selection).includes('\x1b'));
   });
 });
 

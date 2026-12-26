@@ -6,6 +6,7 @@
 // or a test. Pure functions plus local file reads; no network here.
 
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { IgnoreRules, expandBraces } from './run/ignore';
@@ -39,6 +40,8 @@ const DENY: RegExp[] = [
 /** Folders never walked when the folder is not a git repository. */
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build', '.next', '.gradle', '.idea', '.vscode-test', 'vendor', '.terraform']);
 
+const hashBytes = (b: Uint8Array) => createHash('sha256').update(b).digest('base64url').slice(0, 22);
+
 export const MAX_FILES = 5000;
 export const MAX_BYTES = 100 * 1024 * 1024;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -66,8 +69,30 @@ export interface LeftOut {
   by: LeftOutBy;
 }
 
+/** A package manager's config that holds a token or password: it stays here unless the person sends it. */
+export const TOKEN_FILES = new Set(['.yarnrc.yml', '.yarnrc']);
+export interface TokenFile {
+  rel: string;
+  /** Hash of the content, so a changed file is a new question. */
+  hash: string;
+}
+
+/** Whether such a config holds a token or password of its own (a "${NAME}" reference does not count). */
+export function holdsToken(text: string): boolean {
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*[#;]/.test(line)) continue;
+    const m = /^\s*["']?[^\n]*?(?:authtoken|authident|password|_auth)["']?\s*[:=]\s*(\S.*)$/i.exec(line);
+    if (!m) continue;
+    const value = (m[1] ?? '').trim().replace(/^["']|["']$/g, '');
+    if (value !== '' && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(value)) return true;
+  }
+  return false;
+}
+
 export interface Selection {
   files: Candidate[];
+  /** Token files held back (.yarnrc.yml with a token), unless the person sent them. */
+  withToken: TokenFile[];
   skippedSecret: string[];
   skippedLarge: string[];
   /** True when the caps cut the list short. */
@@ -83,7 +108,7 @@ const MAX_LISTED = 2000;
 
 /** Applies the deny list and the caps to candidate files (sorted, relative, forward slashes). */
 export function select(candidates: Candidate[]): Selection {
-  const out: Selection = { files: [], skippedSecret: [], skippedLarge: [], truncated: false, overCap: [], ignored: [] };
+  const out: Selection = { files: [], withToken: [], skippedSecret: [], skippedLarge: [], truncated: false, overCap: [], ignored: [] };
   let total = 0;
   for (const c of [...candidates].sort((a, b) => a.rel.localeCompare(b.rel))) {
     if (c.rel.split('/').some((seg) => seg === '..' || seg === '')) continue;
@@ -159,6 +184,8 @@ export interface ListOptions {
   exclude?: readonly string[];
   /** Also list what git ignores, to show it (a second git call). */
   explain?: boolean;
+  /** Whether the person sent the token files that were held back (see TOKEN_FILES). Without it they stay. */
+  sendTokenFiles?: (files: TokenFile[]) => boolean;
 }
 
 /**
@@ -213,10 +240,31 @@ export async function listFolder(root: string, only?: (rel: string) => boolean, 
     });
   }
   const out = select(candidates);
+  await holdTokenFiles(root, out, options);
   // A key file git ignores too is named as a key file: that is the reason that never changes.
   out.skippedSecret.push(...secret.filter((s) => !out.skippedSecret.includes(s)));
   out.ignored = ignored.filter((i) => !denied(i.rel)).slice(0, MAX_LISTED);
   return out;
+}
+
+/** Takes the token files out of the selection unless the person sent them. */
+async function holdTokenFiles(root: string, out: Selection, options: ListOptions): Promise<void> {
+  const held: TokenFile[] = [];
+  const kept: Candidate[] = [];
+  for (const f of out.files) {
+    if (!TOKEN_FILES.has(path.posix.basename(f.rel))) {
+      kept.push(f);
+      continue;
+    }
+    const data = f.size > 1024 * 1024 ? undefined : await fs.readFile(path.join(root, f.rel)).catch(() => undefined);
+    // Too large to read, or unreadable: kept back, as a token file is.
+    if (data !== undefined && !holdsToken(data.toString('utf8'))) kept.push(f);
+    else held.push({ rel: f.rel, hash: hashBytes(data ?? Buffer.from(String(f.size))) });
+  }
+  if (!held.length) return;
+  if (options.sendTokenFiles?.(held)) return;
+  out.files = kept;
+  out.withToken = held;
 }
 
 /** A repository address as source connections list it: host/owner/name, lower case, no .git. */

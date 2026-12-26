@@ -114,6 +114,19 @@ A project with its own way to run tests sets `sandscale.tests.command`, for exam
 `uv run pytest {tests}`, `pnpm exec vitest run {tests}` or `go test -race {tests}`. Debugging a test stays
 on this computer.
 
+## What a folder may ask for
+
+A folder brings its own files, so some things wait for your yes. A task's Vault secrets and the folder's
+values for `sandscale.tests.command`, `sandscale.tests.shards` and `sandscale.idleMinutes` are shown once, in
+words, when a run needs them; each exact value is remembered for the folder, and a changed value is a new
+question. **Use Settings and Vault Secrets of This Folder...** changes an answer. Your own settings in your
+user settings are yours and are not asked about. Idle time that a repository asks for is cut to 120 minutes
+unless your own setting is higher.
+
+A `.yarnrc.yml` or `.yarnrc` that holds a token or password is not sent; **Show What Is Sent** lists it.
+**Choose What To Do With .yarnrc.yml...** sends it, or leaves it here (put the token in Sandscale Vault and
+name it under `vault` of a task). A value like `${NPM_TOKEN}` is not a token and the file goes as it is.
+
 ## Project defaults
 
 A project can say once how its sandboxes start, under `customizations.sandscale` of its `devcontainer.json`
