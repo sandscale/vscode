@@ -73,25 +73,20 @@ editor the Sandscale MCP server:
 
 - VS Code: the server appears in the MCP servers list; start it there. It asks you to sign in to
   Sandscale the first time.
-- **Set up Sandscale for your agents** installs Sandscale's own plugin for the agents that have one,
-  through each agent's documented install commands, which it shows before running them:
+- **Set up Sandscale for your agents** (the generator's table, one method per agent, in this order: Sandscale's plugin, else Sandscale's skills with the MCP configuration, else the MCP configuration with a rules file). The extension shows exactly what it will run or write and asks first; **Undo agent connection** reverses it and removes only what Sandscale added.
 
-  | Agent | Install | Automated |
+  | Agent | Method | How |
   | --- | --- | --- |
-  | Claude Code | `claude plugin marketplace add sandscale/plugins`, then `claude plugin install sandscale@sandscale --scope user` | yes, when `claude` is installed |
-  | Codex | `codex plugin marketplace add sandscale/plugins`, then `codex plugin add sandscale@sandscale` | yes, when `codex` is installed |
-  | Gemini CLI | `gemini extensions install https://github.com/sandscale/gemini-cli-sandscale --consent --auto-update` | yes, when `gemini` is installed |
-  | Cursor | clones `sandscale/cursor-plugin` into `~/.cursor/plugins/local/sandscale` | yes, when `git` is installed |
+  | Claude Code | plugin | `claude plugin marketplace add sandscale/plugins`, then `claude plugin install sandscale@sandscale --scope user` |
+  | Codex | plugin | `codex plugin marketplace add sandscale/plugins`, then `codex plugin add sandscale@sandscale` |
+  | GitHub Copilot CLI | plugin | `copilot plugin marketplace add sandscale/plugins`, then `copilot plugin install sandscale@sandscale` |
+  | Gemini CLI | plugin | `gemini extensions install https://github.com/sandscale/gemini-cli-sandscale --consent --auto-update` |
+  | Cursor | plugin | the extension writes the plugin into `~/.cursor/plugins/local/sandscale` (terminal: `git clone` of `sandscale/cursor-plugin` there) |
+  | Antigravity | plugin | the extension writes the plugin into `~/.gemini/config/plugins/sandscale`, shared by the IDE, the App and the CLI (terminal: `agy plugin install https://github.com/sandscale/antigravity-plugin`) |
+  | Windsurf, Kiro, Cline | skills | our `sandscale-*` skill folders in the agent's skills folder, plus its MCP configuration |
+  | VS Code, VSCodium, GitHub Copilot, Goose, OpenCode, Zed, any `AGENTS.md` agent | rules | the MCP configuration and a rules or instructions file, merged between Sandscale's markers |
 
-  Where the agent's CLI is not on this machine, the commands are offered to copy instead. Undo runs
-  the reverse commands and removes only what Sandscale added; a marketplace or plugin you already
-  had stays.
-- Agents without a Sandscale plugin (Windsurf, Kiro, Antigravity, VSCodium, GitHub Copilot, Cline,
-  Goose, OpenCode and any agent that reads `AGENTS.md`): **Connect Sandscale to This IDE's Agent**
-  and the same picker write the MCP configuration and a rules file, merged between Sandscale's
-  markers or in a file of their own. The extension shows the diff of every file and asks before
-  writing, and **Undo agent connection** puts every file back. No token is written: the agent signs
-  in when it first connects.
+  Commands run only when the agent's CLI is installed; otherwise they are offered to copy. No token is written: each agent signs in to Sandscale when it first connects.
 
 ## Settings
 

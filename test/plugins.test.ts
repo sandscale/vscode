@@ -7,9 +7,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import * as vscode from 'vscode';
-import { applyPlugin, commandLine, pluginAgent, PLUGIN_AGENTS, planPlugin, undoPlugin, type Command, type PluginEnv, type RunResult } from '../src/connect/plugins';
-import { connectOtherAgents, PreviewDocuments, setUpPlugin, undoLast } from '../src/connect/ui';
+import { readFileSync, existsSync } from 'node:fs';
+import { applyPlugin, commandLine, pluginAgentsFrom, planPlugin, undoPlugin, type Command, type PluginEnv, type RunResult } from '../src/connect/plugins';
+import { connectOtherAgents, connectThisIde, methodFor, PreviewDocuments, setUpPlugin, undoLast } from '../src/connect/ui';
+import { detectHost } from '../src/connect/host';
 import { parseTargets } from '../src/connect/targets';
+
+// The generator's real table (src/connect/agent-targets.json): the plugin commands, bundles and skills are its.
+const doc = parseTargets(readFileSync(path.join(__dirname, '../src/connect/agent-targets.json'), 'utf8'));
+const pluginAgent = (id: string) => pluginAgentsFrom(doc).find((a) => a.id === id);
 
 /** A machine that has the given CLIs and answers the list commands from `state`. */
 function fakeEnv(home: string, opts: { has?: string[]; marketplace?: boolean; plugin?: boolean; failOn?: string } = {}) {
@@ -53,6 +59,8 @@ describe('Sandscale plugin per agent', () => {
     assert.deepEqual(lines('codex'), ['codex plugin marketplace add sandscale/plugins', 'codex plugin add sandscale@sandscale']);
     assert.deepEqual(lines('gemini_cli'), ['gemini extensions install https://github.com/sandscale/gemini-cli-sandscale --consent --auto-update']);
     assert.deepEqual(lines('cursor'), ['git clone --depth 1 https://github.com/sandscale/cursor-plugin ~/.cursor/plugins/local/sandscale']);
+    assert.deepEqual(lines('copilot_cli'), ['copilot plugin marketplace add sandscale/plugins', 'copilot plugin install sandscale@sandscale']);
+    assert.deepEqual(lines('antigravity'), ['agy plugin install https://github.com/sandscale/antigravity-plugin']);
   });
 
   it('runs the steps in order and records them for Undo', async () => {
@@ -70,7 +78,7 @@ describe('Sandscale plugin per agent', () => {
     const plan = await planPlugin(pluginAgent('claude_code')!, env);
     assert.equal(plan.already.length, 1);
     const r = await applyPlugin(plan, env);
-    assert.deepEqual(r.record!.done.map((d) => d.title), ['Install the plugin sandscale@sandscale (for you, in every project)']);
+    assert.deepEqual(r.record!.done.map((d) => d.title), ['Install the plugin sandscale@sandscale']);
     await undoPlugin(r.record!, env);
     assert.equal(state.plugin, false);
     assert.equal(state.marketplace, true, "the person's own marketplace stays");
@@ -120,7 +128,7 @@ describe('Sandscale plugin per agent', () => {
   });
 
   it('every command is fixed text: no shell, no value from the machine or a setting', () => {
-    for (const a of PLUGIN_AGENTS) for (const s of a.steps(home)) for (const c of [s.run, s.undo]) for (const arg of c.args) assert.match(arg, /^[A-Za-z0-9_@./:=~+-]+$/);
+    for (const a of pluginAgentsFrom(doc)) for (const s of a.steps(home)) for (const c of [s.run, s.undo]) for (const arg of c.args) assert.match(arg, /^[A-Za-z0-9_@./:=~+-]+$/);
   });
 });
 
@@ -152,7 +160,7 @@ describe('the set-up flow', () => {
     (vscode.env as unknown as Record<string, unknown>).clipboard = { writeText: async (t: string) => void (copied = t) };
   });
   afterEach(async () => fs.rm(home, { recursive: true, force: true }));
-  const deps = (env: PluginEnv) => ({ state: memento, mcpUrl: () => 'https://mcp.sandscale.dev/mcp', home, plugins: () => env, targets: () => parseTargets('{"version":1,"source_digest":"fixture","targets":[]}') });
+  const deps = (env: PluginEnv) => ({ state: memento, mcpUrl: () => 'https://mcp.sandscale.dev/mcp', home, plugins: () => env, targets: () => doc });
 
   it('shows the commands, runs nothing on Cancel', async () => {
     const { env, ran } = fakeEnv(home);
@@ -185,12 +193,102 @@ describe('the set-up flow', () => {
     assert.match(copied!, /^gemini extensions install https:\/\/github.com\/sandscale\/gemini-cli-sandscale/);
   });
 
-  it('the agent picker offers the four plugin agents and runs only the ones picked', async () => {
+  it('the agent picker runs only the agents picked', async () => {
     const { env, ran } = fakeEnv(home);
-    w.showQuickPick = async (items: { plugin?: { id: string } }[]) => items.filter((i) => i.plugin?.id === 'gemini_cli');
+    w.showQuickPick = async (items: { agent: { id: string } }[]) => items.filter((i) => i.agent.id === 'gemini_cli');
     answer = 'Run Commands';
     await connectOtherAgents(deps(env), new PreviewDocuments());
     assert.ok(ran.some((l) => l.startsWith('gemini extensions install')));
     assert.ok(!ran.some((l) => l.startsWith('claude') || l.startsWith('codex') || l.startsWith('git')));
+  });
+});
+
+describe('plugin files, skills and rules by tier', () => {
+  let home: string;
+  let folder: string;
+  const state = new Map<string, unknown>();
+  const memento = { get: <T>(k: string) => state.get(k) as T, update: async (k: string, v: unknown) => void state.set(k, v), keys: () => [...state.keys()] } as unknown as vscode.Memento;
+  const w = vscode.window as unknown as Record<string, unknown>;
+  let asked: { msg: string; detail?: string }[];
+  const diffs: string[] = [];
+  beforeEach(async () => {
+    home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ss-tier-')));
+    folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ss-fold-')));
+    state.clear();
+    asked = [];
+    diffs.length = 0;
+    (vscode.workspace as Record<string, unknown>).workspaceFolders = [{ name: 'app', uri: { scheme: 'file', fsPath: folder } }];
+    (vscode.commands as Record<string, unknown>).executeCommand = async (id: string, _l: unknown, _r: unknown, title: string) => {
+      if (id === 'vscode.diff') diffs.push(title);
+    };
+    w.showInformationMessage = async (msg: string, ...rest: unknown[]) => {
+      if (typeof rest[0] === 'object' && (rest[0] as { modal?: boolean }).modal) {
+        asked.push({ msg, detail: (rest[0] as { detail?: string }).detail });
+        return rest[rest.length - 1] === 'Write Files' ? 'Write Files' : rest[rest.length - 1];
+      }
+      return undefined;
+    };
+    w.showWarningMessage = async (msg: string, ...rest: unknown[]) => {
+      asked.push({ msg, detail: (rest[0] as { detail?: string })?.detail });
+      return typeof rest[0] === 'object' ? 'Undo' : undefined;
+    };
+  });
+  afterEach(async () => {
+    for (const d of [home, folder]) await fs.rm(d, { recursive: true, force: true });
+  });
+  const deps = () => ({ state: memento, mcpUrl: () => 'https://mcp.sandscale.dev/mcp', home, targets: () => doc });
+
+  it('the order is the owner\'s: plugin, then skills, then rules', () => {
+    const kind = (id: string) => {
+      const m = methodFor(doc, doc.agents!.find((a) => a.id === id)!);
+      return m.kind === 'files' ? m.how : m.kind;
+    };
+    assert.equal(kind('claude_code'), 'commands');
+    assert.equal(kind('copilot_cli'), 'commands');
+    assert.equal(kind('cursor'), 'plugin bundle');
+    assert.equal(kind('windsurf'), 'skills');
+    assert.equal(kind('kiro'), 'skills');
+    assert.equal(kind('cline'), 'skills');
+    assert.equal(kind('antigravity'), 'plugin bundle', 'no agy needed: the IDE gets the plugin folder');
+    assert.equal(kind('goose'), 'rules');
+  });
+
+  it('Cursor: writes the plugin folder itself, lists its files, and Undo removes them', async () => {
+    const r = await connectThisIde(deps(), new PreviewDocuments(), detectHost({ appName: 'Cursor', uriScheme: 'cursor' }));
+    assert.ok(r && r.files.length > 20);
+    const dir = path.join(home, '.cursor', 'plugins', 'local', 'sandscale');
+    assert.ok(existsSync(path.join(dir, '.cursor-plugin', 'plugin.json')));
+    assert.ok(existsSync(path.join(dir, 'mcp.json')));
+    assert.deepEqual(diffs, [], 'plugin files are listed, not opened one by one');
+    assert.match(asked[0].detail!, /Creates \d+ files in ~\/\.cursor\/plugins\/local\/sandscale\//);
+    assert.match(asked[0].detail!, /git clone --depth 1 https:\/\/github.com\/sandscale\/cursor-plugin/);
+    await undoLast(deps());
+    assert.equal(existsSync(path.join(home, '.cursor')), false, 'everything it made is gone');
+  });
+
+  it('Windsurf: only our sandscale-* skill folders plus the MCP file, nothing of the person\'s', async () => {
+    await fs.mkdir(path.join(folder, '.devin', 'skills', 'my-own'), { recursive: true });
+    await fs.writeFile(path.join(folder, '.devin', 'skills', 'my-own', 'SKILL.md'), 'mine');
+    w.showQuickPick = async (items: { agent: { id: string } }[]) => items.filter((i) => i.agent.id === 'windsurf');
+    const r = await connectOtherAgents(deps(), new PreviewDocuments());
+    assert.ok(r);
+    const skills = (await fs.readdir(path.join(folder, '.devin', 'skills'))).sort();
+    assert.ok(skills.includes('my-own') && skills.filter((s) => s.startsWith('sandscale-')).length >= 20);
+    assert.equal(await fs.readFile(path.join(folder, '.devin', 'skills', 'my-own', 'SKILL.md'), 'utf8'), 'mine');
+    assert.ok(existsSync(path.join(home, '.config', 'devin', 'mcp_config.json')));
+    assert.ok(!existsSync(path.join(folder, '.devin', 'rules')), 'no rules file in the skills tier');
+    await undoLast(deps());
+    assert.deepEqual(await fs.readdir(path.join(folder, '.devin', 'skills')), ['my-own']);
+    assert.equal(existsSync(path.join(home, '.config')), false);
+  });
+
+  it('a rules agent still merges between its markers', async () => {
+    await fs.writeFile(path.join(folder, '.goosehints'), 'my hints\n');
+    w.showQuickPick = async (items: { agent: { id: string } }[]) => items.filter((i) => i.agent.id === 'goose');
+    await connectOtherAgents(deps(), new PreviewDocuments());
+    const text = await fs.readFile(path.join(folder, '.goosehints'), 'utf8');
+    assert.ok(text.startsWith('my hints\n') && text.includes('<!-- sandscale:begin -->'));
+    await undoLast(deps());
+    assert.equal(await fs.readFile(path.join(folder, '.goosehints'), 'utf8'), 'my hints\n');
   });
 });

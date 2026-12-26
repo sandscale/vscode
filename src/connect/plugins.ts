@@ -19,8 +19,9 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import type { AgentTargets, Bundle } from './targets';
 
-export type PluginAgentId = 'claude_code' | 'codex' | 'gemini_cli' | 'cursor';
+export type PluginAgentId = string;
 
 export interface Command {
   file: string;
@@ -40,7 +41,7 @@ export interface PluginStep {
 export interface PluginAgent {
   id: PluginAgentId;
   name: string;
-  /** The binary whose presence says the agent's CLI is installed (none for Cursor: git is needed). */
+  /** The binary whose presence says the agent's CLI is installed. */
   cli: string;
   /** What the plugin brings, as the plugin's own README says. */
   brings: string;
@@ -50,6 +51,8 @@ export interface PluginAgent {
   steps: (home: string) => PluginStep[];
   /** What the person does once, after the install. */
   after: string;
+  /** The plugin's files, for an editor with no install command (the extension writes them itself). */
+  bundle?: Bundle;
 }
 
 export interface RunResult {
@@ -65,94 +68,44 @@ export interface PluginEnv {
   has: (file: string) => Promise<boolean>;
 }
 
-const MARKETPLACE = 'sandscale/plugins';
 export const CURSOR_REPO = 'https://github.com/sandscale/cursor-plugin';
-export const GEMINI_REPO = 'https://github.com/sandscale/gemini-cli-sandscale';
 
 const text = (r: RunResult) => `${r.stdout}\n${r.stderr}`;
 
-export const PLUGIN_AGENTS: PluginAgent[] = [
-  {
-    id: 'claude_code',
-    name: 'Claude Code',
-    cli: 'claude',
-    brings: 'the Sandscale MCP server, skills, commands, the runner subagent and three hooks that never block a command',
-    docs: 'https://code.claude.com/docs/en/discover-plugins',
-    after: 'Start Claude Code and sign in to Sandscale when it asks (or run /mcp).',
-    steps: () => [
-      {
-        title: `Add the Sandscale marketplace (${MARKETPLACE})`,
-        run: { file: 'claude', args: ['plugin', 'marketplace', 'add', MARKETPLACE] },
-        undo: { file: 'claude', args: ['plugin', 'marketplace', 'remove', 'sandscale'] },
-        present: async (e) => /sandscale\/plugins/i.test(text(await e.run({ file: 'claude', args: ['plugin', 'marketplace', 'list'] }))),
-      },
-      {
-        title: 'Install the plugin sandscale@sandscale (for you, in every project)',
-        run: { file: 'claude', args: ['plugin', 'install', 'sandscale@sandscale', '--scope', 'user'] },
-        undo: { file: 'claude', args: ['plugin', 'uninstall', 'sandscale@sandscale', '--scope', 'user'] },
-        present: async (e) => /sandscale@sandscale/i.test(text(await e.run({ file: 'claude', args: ['plugin', 'list'] }))),
-      },
-    ],
-  },
-  {
-    id: 'codex',
-    name: 'Codex',
-    cli: 'codex',
-    brings: 'the Sandscale MCP server and skills (Codex reads the Claude Code plugin of the same marketplace)',
-    docs: 'https://learn.chatgpt.com/docs/developer-commands',
-    after: 'Start a new Codex session, then run: codex mcp login sandscale',
-    steps: () => [
-      {
-        title: `Add the Sandscale marketplace (${MARKETPLACE})`,
-        run: { file: 'codex', args: ['plugin', 'marketplace', 'add', MARKETPLACE] },
-        undo: { file: 'codex', args: ['plugin', 'marketplace', 'remove', 'sandscale'] },
-        present: async (e) => /sandscale/i.test(text(await e.run({ file: 'codex', args: ['plugin', 'marketplace', 'list'] }))),
-      },
-      {
-        title: 'Install the plugin sandscale@sandscale',
-        run: { file: 'codex', args: ['plugin', 'add', 'sandscale@sandscale'] },
-        undo: { file: 'codex', args: ['plugin', 'remove', 'sandscale@sandscale'] },
-        present: async (e) => /sandscale/i.test(text(await e.run({ file: 'codex', args: ['plugin', 'list'] }))),
-      },
-    ],
-  },
-  {
-    id: 'gemini_cli',
-    name: 'Gemini CLI',
-    cli: 'gemini',
-    brings: 'the Sandscale MCP server, skills, commands and the runner skill, as a Gemini CLI extension',
-    docs: 'https://geminicli.com/docs/extensions/reference/',
-    after: 'Restart Gemini CLI, then run /mcp auth sandscale',
-    steps: (home) => [
-      {
-        title: `Install the extension from ${GEMINI_REPO} (updates itself)`,
-        run: { file: 'gemini', args: ['extensions', 'install', GEMINI_REPO, '--consent', '--auto-update'] },
-        undo: { file: 'gemini', args: ['extensions', 'uninstall', 'sandscale'] },
-        present: async () => exists(path.join(home, '.gemini', 'extensions', 'sandscale', 'gemini-extension.json')),
-      },
-    ],
-  },
-  {
-    id: 'cursor',
-    name: 'Cursor',
-    cli: 'git',
-    brings: 'the Sandscale MCP server, an always-on rule, skills, commands and the runner subagent, as a local Cursor plugin',
-    docs: 'https://docs.grok.com/build/agents-window/plugins',
-    after: 'Restart Cursor (or run Developer: Reload Window). Cursor asks you to sign in to Sandscale when the agent first uses it. Update later with: git -C ~/.cursor/plugins/local/sandscale pull',
-    steps: (home) => {
-      const dir = path.join(home, '.cursor', 'plugins', 'local', 'sandscale');
-      return [
-        {
-          title: `Clone ${CURSOR_REPO} into ~/.cursor/plugins/local/sandscale`,
-          run: { file: 'git', args: ['clone', '--depth', '1', CURSOR_REPO, dir] },
-          // Undo removes the folder only when it is still the plugin's clone (see undoCursorDir).
-          undo: { file: 'sandscale:rmdir', args: [dir] },
-          present: async () => exists(dir),
-        },
-      ];
-    },
-  },
-];
+/** The generator's table as plugin agents: only published plugins, each with its fixed commands. */
+export function pluginAgentsFrom(doc: AgentTargets): PluginAgent[] {
+  const out: PluginAgent[] = [];
+  for (const a of doc.agents ?? []) {
+    const p = a.plugin;
+    if (a.order !== 'plugin' || !p || !p.published) continue;
+    out.push({
+      id: a.id,
+      name: a.name,
+      cli: p.cli,
+      brings: p.brings,
+      docs: p.docs,
+      after: p.after,
+      bundle: p.bundle,
+      steps: (home) =>
+        p.steps.map((st) => {
+          const sub = (w: string) => w.split('{home}').join(home);
+          const cmd = (argv: string[]): Command => ({ file: sub(argv[0]), args: argv.slice(1).map(sub) });
+          const probe = st.present;
+          return {
+            title: st.title.split('{home}').join('~'),
+            run: cmd(st.run),
+            undo: st.undo_remove_dir ? { file: 'sandscale:rmdir', args: [sub(st.undo_remove_dir), st.undo_requires ?? ''] } : cmd(st.undo ?? []),
+            present: async (e: PluginEnv) => {
+              if (probe.command?.length) return new RegExp(probe.pattern ?? '', 'i').test(text(await e.run(cmd(probe.command))));
+              if (probe.path) return exists(sub(probe.path));
+              return false;
+            },
+          };
+        }),
+    });
+  }
+  return out;
+}
 
 async function exists(p: string): Promise<boolean> {
   try {
@@ -161,10 +114,6 @@ async function exists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function pluginAgent(id: string): PluginAgent | undefined {
-  return PLUGIN_AGENTS.find((a) => a.id === id);
 }
 
 /** The commands as one line each, for the confirmation and the copy fallback. */
@@ -244,19 +193,20 @@ export async function undoPlugin(record: PluginUndoRecord, env: PluginEnv): Prom
 }
 
 async function runUndo(c: Command, env: PluginEnv): Promise<RunResult> {
-  if (c.file === 'sandscale:rmdir') return undoCursorDir(c.args[0], env.home);
+  if (c.file === 'sandscale:rmdir') return undoPluginDir(c.args[0], c.args[1], env.home);
   return env.run(c).catch((e: Error) => ({ code: 1, stdout: '', stderr: e.message }));
 }
 
 /**
- * Removes the cloned plugin folder, and only that: it must be exactly
- * ~/.cursor/plugins/local/sandscale and still hold the plugin's manifest.
+ * Removes a plugin folder a command made, and only that: it must be a plugin folder under the
+ * person's home and still hold the plugin's manifest.
  */
-async function undoCursorDir(dir: string, home: string): Promise<RunResult> {
-  const want = path.join(home, '.cursor', 'plugins', 'local', 'sandscale');
-  if (path.resolve(dir) !== want) return { code: 1, stdout: '', stderr: 'not the plugin folder' };
-  if (!(await exists(path.join(dir, '.cursor-plugin', 'plugin.json')))) return { code: 1, stdout: '', stderr: 'the folder is no longer the Sandscale plugin; left as it is' };
-  await fs.rm(dir, { recursive: true, force: true });
+async function undoPluginDir(dir: string, requires: string, home: string): Promise<RunResult> {
+  const abs = path.resolve(dir);
+  const allowed = [path.join(home, '.cursor', 'plugins', 'local'), path.join(home, '.gemini', 'config', 'plugins')].some((r) => path.dirname(abs) === r);
+  if (!allowed) return { code: 1, stdout: '', stderr: 'not a plugin folder' };
+  if (!requires || !(await exists(path.join(abs, requires)))) return { code: 1, stdout: '', stderr: 'the folder is no longer the Sandscale plugin; left as it is' };
+  await fs.rm(abs, { recursive: true, force: true });
   return { code: 0, stdout: '', stderr: '' };
 }
 

@@ -8,8 +8,8 @@
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { detectHost, type Host } from './host';
-import { applyPlugin, commandLine, PLUGIN_AGENTS, planPlugin, realEnv, undoPlugin, type PluginAgent, type PluginEnv, type PluginUndoRecord } from './plugins';
-import { applyPlan, ConnectError, isFixture, isVerified, parseTargets, planTargets, undoRecord, type AgentTargets, type PlannedFile, type Target, type UndoRecord } from './targets';
+import { applyPlugin, commandLine, pluginAgentsFrom, planPlugin, realEnv, undoPlugin, type PluginAgent, type PluginEnv, type PluginUndoRecord } from './plugins';
+import { applyPlan, ConnectError, isFixture, isVerified, parseTargets, planTargets, undoRecord, type AgentSetup, type AgentTargets, type PlannedFile, type Target, type TargetFile, type UndoRecord } from './targets';
 
 declare const SANDSCALE_AGENT_TARGETS: string;
 
@@ -81,12 +81,25 @@ export async function reviewAndWrite(deps: ConnectDeps, previews: PreviewDocumen
     void vscode.window.showInformationMessage(`${label}: already done, every file is as Sandscale would write it.`);
     return undefined;
   }
-  for (const p of changing) {
+  const bulk = changing.filter((p) => p.kind === 'plugin' || p.kind === 'skill');
+  const single = changing.filter((p) => !bulk.includes(p));
+  for (const p of single) {
     const left = previews.put(p.before?.toString('utf8') ?? '', `current/${p.display}`);
     const right = previews.put(p.after, `proposed/${p.display}`);
     await vscode.commands.executeCommand('vscode.diff', left, right, `${p.display}: ${p.before === undefined ? 'new file' : 'current'} ↔ with Sandscale`, { preview: false });
   }
-  const detail = `${note ? `${note}\n\n` : ''}${changing.map(describe).join('\n')}\n\nThe diff of each file is open. No token is written: the agent asks you to sign in to Sandscale when it first connects. You can undo this.`;
+  const groups = new Map<string, { n: number; changed: number }>();
+  for (const p of bulk) {
+    const key = p.kind === 'skill' ? p.display.replace(/\/sandscale-[^/]+\/.*$/, '/ (the sandscale-* folders)') : p.display.replace(/(\/sandscale\/).*$/, '$1');
+    const g = groups.get(key) ?? { n: 0, changed: 0 };
+    g.n++;
+    if (p.before !== undefined) g.changed++;
+    groups.set(key, g);
+  }
+  const bulkLines = [...groups].map(([k, g]) => `${g.changed ? 'Writes' : 'Creates'} ${g.n} files in ${k}${g.changed ? ` (${g.changed} replace files that exist)` : ''}`);
+  const lines = single.map(describe).concat(bulkLines);
+  const opened = single.length ? 'The diff of each file above is open; the plugin or skill files are listed, not opened one by one.' : 'The files are Sandscale\'s own plugin or skills, listed here rather than opened one by one.';
+  const detail = `${note ? `${note}\n\n` : ''}${lines.join('\n')}\n\n${bulk.length ? opened : 'The diff of each file is open.'} No token is written: the agent asks you to sign in to Sandscale when it first connects. You can undo this.`;
   const choice = await vscode.window.showInformationMessage(`${label}?`, { modal: true, detail }, 'Write Files');
   if (choice !== 'Write Files') {
     void vscode.window.showInformationMessage('Nothing was written.');
@@ -179,71 +192,128 @@ function load(deps: ConnectDeps): AgentTargets {
   return (deps.targets ?? bundledTargets)();
 }
 
-/** One click: the detected editor's MCP configuration and rules. */
-export async function connectThisIde(deps: ConnectDeps, previews: PreviewDocuments, host = currentHost()): Promise<UndoRecord | undefined> {
-  const viaPlugin = PLUGIN_AGENTS.find((a) => a.id === host.id);
-  if (viaPlugin) {
-    await setUpPlugin(deps, viaPlugin);
+/** How Sandscale is set up for an agent, by the owner's order: plugin, then skills, then rules. */
+export type Method =
+  | { kind: 'commands'; plugin: PluginAgent }
+  | { kind: 'files'; how: 'plugin bundle' | 'skills' | 'rules'; target: Target; plugin?: PluginAgent }
+  | { kind: 'none'; why: string };
+
+function filesTarget(a: AgentSetup, files: TargetFile[]): Target {
+  return { id: a.id, name: a.name, verified_against: a.verified_against, files };
+}
+
+export function methodFor(doc: AgentTargets, a: AgentSetup): Method {
+  if (a.order === 'plugin' && a.plugin?.published) {
+    const pa = pluginAgentsFrom(doc).find((x) => x.id === a.id);
+    if (pa?.bundle) {
+      const b = pa.bundle;
+      const files: TargetFile[] = b.files.map((f) => ({ scope: b.scope, path: `${b.root}/${f.path}`, kind: 'plugin', merge: 'replace_file', content: f.content }));
+      return { kind: 'files', how: 'plugin bundle', target: filesTarget(a, files), plugin: pa };
+    }
+    if (pa) return { kind: 'commands', plugin: pa };
+  }
+  const k = a.skills;
+  if (a.order !== 'rules' && k && doc.skills?.length) {
+    const files: TargetFile[] = doc.skills.flatMap((f) => f.files.map((x): TargetFile => ({ scope: k.scope, path: `${k.root}/${f.dir}/${x.path}`, kind: 'skill', merge: 'replace_file', content: x.content })));
+    return { kind: 'files', how: 'skills', target: filesTarget(a, files.concat(k.mcp)) };
+  }
+  const t = a.rules_target ? doc.targets.find((x) => x.id === a.rules_target) : undefined;
+  if (!t) return { kind: 'none', why: `Sandscale has no setup for ${a.name} yet.` };
+  if (!isVerified(t)) return { kind: 'none', why: `Sandscale cannot connect ${a.name} yet: its configuration is not checked against ${a.name}'s documentation. Nothing was written.` };
+  return { kind: 'files', how: 'rules', target: t };
+}
+
+const HOW: Record<string, string> = { 'plugin bundle': 'plugin', skills: 'skills and MCP configuration', rules: 'MCP configuration and rules' };
+
+/** Sets up one agent by its method. */
+export async function setUpAgent(deps: ConnectDeps, previews: PreviewDocuments, doc: AgentTargets, a: AgentSetup, note = ''): Promise<UndoRecord | undefined> {
+  const m = methodFor(doc, a);
+  if (m.kind === 'none') {
+    void vscode.window.showWarningMessage(m.why);
     return undefined;
   }
+  if (m.kind === 'commands') {
+    await setUpPlugin(deps, m.plugin);
+    return undefined;
+  }
+  let extra = note;
+  if (m.plugin) {
+    const line = m.plugin.steps(os.homedir()).map((s) => commandLine(s.run, os.homedir())).join(' ; ');
+    extra = `${note ? `${note}\n\n` : ''}${m.plugin.name} has no install command in the editor, so Sandscale writes the plugin's files itself, with nothing to download. In a terminal the same plugin installs with: ${line}`;
+  }
+  return run(deps, previews, [m.target], `Set up Sandscale for ${a.name} (${HOW[m.how]})`, extra);
+}
+
+/** One click: the detected editor's setup. */
+export async function connectThisIde(deps: ConnectDeps, previews: PreviewDocuments, host = currentHost()): Promise<UndoRecord | undefined> {
   const doc = load(deps);
+  const note0 = host.id === 'unknown' ? '' : `Recognized ${host.name} by its ${host.by === 'name' ? 'name' : 'URI scheme'}.`;
+  if (doc.agents?.length) {
+    let agent = doc.agents.find((a) => a.id === host.id);
+    if (!agent) {
+      const pick = await vscode.window.showQuickPick(
+        doc.agents.map((a) => ({ label: a.name, description: tierLabel(doc, a), agent: a })),
+        { title: `Sandscale does not recognize ${host.name}. Which agent should it set up?` },
+      );
+      if (!pick) return undefined;
+      agent = pick.agent;
+      return setUpAgent(deps, previews, doc, agent);
+    }
+    return setUpAgent(deps, previews, doc, agent, note0);
+  }
   let target = doc.targets.find((t) => t.id === host.id);
   if (target && !isVerified(target)) {
     void vscode.window.showWarningMessage(`Sandscale cannot connect ${target.name}'s agent yet: its configuration is not checked against ${target.name}'s documentation. Nothing was written. Try Connect Other Agents in This Folder.`);
     return undefined;
   }
-  let note = host.id === 'unknown' ? '' : `Recognized ${host.name} by its ${host.by === 'name' ? 'name' : 'URI scheme'}.`;
+  let note = note0;
   if (!target) {
     note = '';
     const pick = await vscode.window.showQuickPick(
-      [
-        ...PLUGIN_AGENTS.map((a) => ({ label: a.name, description: 'Sandscale plugin', target: undefined as Target | undefined, plugin: a })),
-        ...doc.targets
-          .filter((t) => isVerified(t) && !PLUGIN_AGENTS.some((a) => a.id === t.id))
-          .map((t) => ({ label: t.name, description: t.files.map((f) => (f.scope === 'user' ? `~/${f.path}` : f.path)).join(', '), target: t as Target | undefined, plugin: undefined as PluginAgent | undefined })),
-      ],
+      doc.targets.filter(isVerified).map((t) => ({ label: t.name, description: t.files.map((f) => (f.scope === 'user' ? `~/${f.path}` : f.path)).join(', '), target: t })),
       { title: `Sandscale does not recognize ${host.name}. Which agent should it connect?` },
     );
     if (!pick) return undefined;
-    if (pick.plugin) {
-      await setUpPlugin(deps, pick.plugin);
-      return undefined;
-    }
-    target = pick.target!;
+    target = pick.target;
   }
   return run(deps, previews, [target], `Connect Sandscale to ${target.name}'s agent`, note);
 }
 
+function tierLabel(doc: AgentTargets, a: AgentSetup): string {
+  const m = methodFor(doc, a);
+  if (m.kind === 'none') return 'not available yet';
+  if (m.kind === 'commands') return 'Sandscale plugin (install commands)';
+  return m.how === 'plugin bundle' ? 'Sandscale plugin (files)' : m.how === 'skills' ? 'Sandscale skills and MCP configuration' : 'MCP configuration and rules';
+}
+
 /**
- * The agents of this machine and folder. Agents with a Sandscale plugin (Claude Code, Codex, Gemini
- * CLI, Cursor) get the plugin through their own install commands; the others get the MCP
- * configuration and a rules file, merged between Sandscale's markers.
+ * The agents of this machine and folder, each by the first method it has: Sandscale's plugin
+ * (the agent's own install commands, or the plugin's files for an editor with none), else
+ * Sandscale's skills with the MCP configuration, else the MCP configuration and a rules file merged
+ * between Sandscale's markers.
  */
 export async function connectOtherAgents(deps: ConnectDeps, previews: PreviewDocuments): Promise<UndoRecord | undefined> {
   const doc = load(deps);
-  const fallback = doc.targets.filter((t) => !PLUGIN_AGENTS.some((a) => a.id === t.id) && (FOLDER_AGENTS.includes(t.id) || (t.files.every((f) => f.scope === 'project') && !['vscode', 'vscodium', 'windsurf', 'kiro', 'trae', 'antigravity'].includes(t.id))));
-  const items = [
-    ...PLUGIN_AGENTS.map((a) => ({ label: a.name, description: 'Sandscale plugin', detail: `Runs ${a.name}'s own install commands; brings ${a.brings}.`, plugin: a, target: undefined as Target | undefined })),
-    ...fallback.map((t) => ({
-      label: t.name,
-      description: t.files.map((f) => f.path).join(', '),
-      detail: isVerified(t) ? undefined : 'Not checked against its documentation yet: cannot be connected.',
-      plugin: undefined as PluginAgent | undefined,
-      target: t as Target | undefined,
-    })),
-  ];
-  const picks = await vscode.window.showQuickPick(items, { title: 'Set up Sandscale for your agents', canPickMany: true });
-  if (!picks?.length) return undefined;
-  const plugins = picks.flatMap((p) => (p.plugin ? [p.plugin] : []));
-  const chosen = picks.flatMap((p) => (p.target ? [p.target] : []));
-  const unverified = chosen.filter((t) => !isVerified(t));
-  if (unverified.length) {
-    void vscode.window.showWarningMessage(`Sandscale cannot connect ${unverified.map((t) => t.name).join(', ')} yet: not checked against the documentation. Nothing was written.`);
+  if (!doc.agents?.length) {
+    void vscode.window.showWarningMessage('Sandscale has no agent setup table in this version.');
     return undefined;
   }
-  for (const a of plugins) await setUpPlugin(deps, a);
-  if (!chosen.length) return undefined;
-  return run(deps, previews, chosen, `Connect Sandscale to ${chosen.map((t) => t.name).join(', ')}`);
+  const items = doc.agents.map((a) => {
+    const m = methodFor(doc, a);
+    return { label: a.name, description: tierLabel(doc, a), detail: m.kind === 'none' ? m.why : undefined, agent: a };
+  });
+  const picks = await vscode.window.showQuickPick(items, { title: 'Set up Sandscale for your agents', canPickMany: true });
+  if (!picks?.length) return undefined;
+  const blocked = picks.filter((p) => methodFor(doc, p.agent).kind === 'none');
+  if (blocked.length) {
+    void vscode.window.showWarningMessage(`Sandscale cannot set up ${blocked.map((p) => p.label).join(', ')} yet. Nothing was written for it.`);
+  }
+  let last: UndoRecord | undefined;
+  for (const p of picks) {
+    if (blocked.includes(p)) continue;
+    last = (await setUpAgent(deps, previews, doc, p.agent)) ?? last;
+  }
+  return last;
 }
 
 /** Puts back every file the last connection wrote. */

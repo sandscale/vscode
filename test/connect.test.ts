@@ -479,10 +479,11 @@ describe('the connect commands', () => {
     assert.ok(offered.includes('kiro') && !offered.includes('antigravity') && !offered.includes('trae'));
     assert.deepEqual(calls.diffs, []);
   });
-  it('offers the folder\'s agents in Connect Other Agents', async () => {
-    await connectOtherAgents(deps(), new PreviewDocuments());
-    const offered = (calls.pick as { target?: Target; plugin?: { id: string } }[]).map((p) => p.plugin?.id ?? p.target!.id);
-    for (const id of ['claude_code', 'codex', 'gemini_cli', 'cursor', 'agents_md', 'copilot', 'cline', 'roo', 'goose']) assert.ok(offered.includes(id), id);
+  it('offers every agent of the generator\'s table in Set up Sandscale for your agents', async () => {
+    const real = parseTargets(readFileSync(path.join(__dirname, '../src/connect/agent-targets.json'), 'utf8'));
+    await connectOtherAgents({ ...deps(), targets: () => real }, new PreviewDocuments());
+    const offered = (calls.pick as { agent: { id: string } }[]).map((p) => p.agent.id);
+    for (const id of ['claude_code', 'codex', 'gemini_cli', 'cursor', 'copilot_cli', 'antigravity', 'windsurf', 'kiro', 'cline', 'agents_md', 'copilot', 'goose', 'zed']) assert.ok(offered.includes(id), id);
   });
 });
 

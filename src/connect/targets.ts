@@ -22,7 +22,7 @@ export type Merge = 'replace_file' | 'json_merge_key' | 'markdown_section';
 export interface TargetFile {
   scope: Scope;
   path: string;
-  kind: 'rules' | 'mcp_config' | 'steering' | 'instructions';
+  kind: 'rules' | 'mcp_config' | 'steering' | 'instructions' | 'plugin' | 'skill';
   merge: Merge;
   json_key?: string;
   section_marker?: string;
@@ -36,15 +36,76 @@ export interface Target {
   files: TargetFile[];
 }
 
+export interface SkillFolder {
+  dir: string;
+  files: { path: string; content: string }[];
+}
+
+export interface Probe {
+  command?: string[];
+  pattern?: string;
+  path?: string;
+}
+
+export interface PluginStepSpec {
+  title: string;
+  run: string[];
+  undo?: string[];
+  undo_remove_dir?: string;
+  undo_requires?: string;
+  present: Probe;
+}
+
+export interface Bundle {
+  scope: 'user';
+  root: string;
+  version: string;
+  files: { path: string; content: string }[];
+}
+
+export interface PluginSpec {
+  cli: string;
+  published: boolean;
+  brings: string;
+  after: string;
+  docs: string;
+  steps: PluginStepSpec[];
+  bundle?: Bundle;
+}
+
+export interface SkillsSpec {
+  scope: Scope;
+  root: string;
+  docs: string;
+  mcp: TargetFile;
+}
+
+/** How Sandscale is set up for one agent: its plugin, else its skills, else its rules (the generator's table). */
+export interface AgentSetup {
+  id: string;
+  name: string;
+  order: 'plugin' | 'skills' | 'rules';
+  verified_against: string;
+  plugin?: PluginSpec;
+  skills?: SkillsSpec;
+  rules_target?: string;
+}
+
 export interface AgentTargets {
   version: 1;
   source_digest: string;
   targets: Target[];
+  /** Skill folders of the skills tier, and the tier of every agent (absent in an older file). */
+  skills?: SkillFolder[];
+  agents?: AgentSetup[];
 }
 
 export class ConnectError extends Error {}
 
-const KINDS = new Set(['rules', 'mcp_config', 'steering', 'instructions']);
+const KINDS = new Set(['rules', 'mcp_config', 'steering', 'instructions', 'plugin', 'skill']);
+/** A command word or argument: plain text only, so a command is never built from anything else. */
+const PLAIN = /^[A-Za-z0-9_@./:=~+{}-]+$/;
+const CLEAN_REL = /^(?!\/)(?!.*(^|\/)\.\.(\/|$))[A-Za-z0-9_@.+ ~-]+(\/[A-Za-z0-9_@.+ ~-]+)*$/;
 const MERGES = new Set(['replace_file', 'json_merge_key', 'markdown_section']);
 // Shapes of credentials: a generated file must never carry one (the contract says no secret ever).
 const SECRET_SHAPES = [/nia_[a-z0-9]+_[A-Za-z0-9]{20,}/, /ssmcp_[A-Za-z0-9]{16,}/, /gh[pousr]_[A-Za-z0-9]{30,}/, /sk-[A-Za-z0-9_-]{30,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /"(authorization|x-api-key|api[_-]?key|token|bearer)"\s*:/i];
@@ -86,7 +147,58 @@ export function parseTargets(text: string): AgentTargets {
       for (const re of SECRET_SHAPES) if (re.test(f.content)) throw new ConnectError(`${where}: content holds something shaped like a credential`);
     }
   }
-  return d as AgentTargets;
+  const doc2 = d as AgentTargets;
+  checkSetup(doc2);
+  return doc2;
+}
+
+function bad(m: string): never {
+  throw new ConnectError(`agent-targets.json: ${m}`);
+}
+
+function checkSetup(d: AgentTargets): void {
+
+  const tooSecret = (text: string) => SECRET_SHAPES.some((re) => re.test(text));
+  const skillDirs = new Set<string>();
+  for (const f of d.skills ?? []) {
+    if (!f || typeof f.dir !== 'string' || !/^sandscale-[a-z0-9-]{1,60}$/.test(f.dir) || !Array.isArray(f.files) || !f.files.length) bad('a skill folder is not sandscale-<name>');
+    skillDirs.add(f.dir);
+    for (const x of f.files) if (typeof x?.path !== 'string' || !CLEAN_REL.test(x.path) || typeof x.content !== 'string' || tooSecret(x.content)) bad(`skill ${f.dir}: a file is not valid`);
+  }
+  const ids = new Set<string>();
+  const targetIds = new Set(d.targets.map((t) => t.id));
+  for (const a of d.agents ?? []) {
+    if (!a || typeof a.id !== 'string' || !/^[a-z][a-z0-9_]{1,31}$/.test(a.id) || ids.has(a.id)) bad('an agent has no valid id');
+    ids.add(a.id);
+    if (typeof a.name !== 'string' || !a.name || !['plugin', 'skills', 'rules'].includes(a.order)) bad(`agent ${a.id} is incomplete`);
+    if (a.rules_target !== undefined && !targetIds.has(a.rules_target)) bad(`agent ${a.id}: rules target ${a.rules_target} does not exist`);
+    if (a.order === 'plugin') {
+      const p = a.plugin;
+      if (!p || typeof p.cli !== 'string' || !PLAIN.test(p.cli) || !Array.isArray(p.steps) || !p.steps.length || typeof p.published !== 'boolean') bad(`agent ${a.id}: no plugin`);
+      for (const st of p.steps) {
+        for (const argv of [st.run, st.undo ?? [], st.present?.command ?? []]) for (const w of argv) if (typeof w !== 'string' || !PLAIN.test(w)) bad(`agent ${a.id}: a command is not plain text`);
+        if (!Array.isArray(st.run) || !st.run.length || typeof st.title !== 'string') bad(`agent ${a.id}: a step has no command`);
+        if (!st.undo?.length && !st.undo_remove_dir) bad(`agent ${a.id}: step ${st.title} cannot be undone`);
+        if (st.present?.command?.length && typeof st.present.pattern === 'string') {
+          try {
+            new RegExp(st.present.pattern, 'i');
+          } catch {
+            bad(`agent ${a.id}: a probe pattern is not a regular expression`);
+          }
+        }
+      }
+      const b = p.bundle;
+      if (b) {
+        if (b.scope !== 'user' || typeof b.root !== 'string' || !CLEAN_REL.test(b.root) || !Array.isArray(b.files) || !b.files.length) bad(`agent ${a.id}: bundle is not valid`);
+        for (const x of b.files) if (typeof x?.path !== 'string' || !CLEAN_REL.test(x.path) || typeof x.content !== 'string' || tooSecret(x.content)) bad(`agent ${a.id}: a bundle file is not valid`);
+      }
+    }
+    if (a.order === 'skills') {
+      const k = a.skills;
+      if (!k || (k.scope !== 'project' && k.scope !== 'user') || typeof k.root !== 'string' || !CLEAN_REL.test(k.root) || !k.mcp || k.mcp.kind !== 'mcp_config') bad(`agent ${a.id}: no skills setup`);
+      if (!skillDirs.size) bad(`agent ${a.id}: no skill folders`);
+    }
+  }
 }
 
 /** A target is written only when the generator checked it against the agent's documentation. */
@@ -259,6 +371,7 @@ export interface PlannedFile {
   /** The path as the target names it, for messages. */
   display: string;
   scope: Scope;
+  kind: TargetFile['kind'];
   /** The bytes there now; undefined when there is no file. */
   before?: Buffer;
   after: string;
@@ -294,7 +407,7 @@ export async function planTargets(targets: Target[], bases: Bases, mcpUrl = DEFA
       let p = out.get(abs);
       if (!p) {
         const before = await readIfAny(abs);
-        p = { abs, display: f.scope === 'user' ? `~/${f.path}` : f.path, scope: f.scope, before, after: before?.toString('utf8') ?? '', changed: false, targets: [] };
+        p = { abs, display: f.scope === 'user' ? `~/${f.path}` : f.path, scope: f.scope, kind: f.kind, before, after: before?.toString('utf8') ?? '', changed: false, targets: [] };
         if (before === undefined) p.after = '';
         out.set(abs, p);
       }

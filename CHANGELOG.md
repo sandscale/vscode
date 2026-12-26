@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 (pre-release)
+
+- **One table for every agent.** The setup reads the generator's table in `agent-targets.json`, by this order per agent: (1) Sandscale's own plugin, (2) Sandscale's skills (`sandscale-*` folders) with the MCP configuration, (3) the MCP configuration and a rules file merged between Sandscale's markers.
+- **Plugins**: Claude Code, Codex, Gemini CLI and GitHub Copilot CLI run the agent's own install commands (shown first, with Undo). **Cursor** and **Antigravity** have no install command in the editor, so the extension writes the plugin's files itself into `~/.cursor/plugins/local/sandscale` and `~/.gemini/config/plugins/sandscale` (no git, no download, no CLI needed, Undo removes them); the terminal commands are shown for CLI users.
+- **Skills** for Windsurf (`.devin/skills`), Kiro (`.kiro/skills`) and Cline (`.cline/skills`): only our `sandscale-*` folders are written, never anyone's other skills.
+- Large sets of files (plugin or skills) are listed in the confirmation instead of opening one diff tab per file.
+
 ## 0.4.1 (pre-release)
 
 - **Set up Sandscale for your agents.** For Claude Code, Codex, Gemini CLI and Cursor the extension installs Sandscale's own plugin (MCP server, skills, rules and, for Claude Code, hooks; it updates itself) through the agent's documented install commands, shown before they run, with Undo. Without the agent's CLI the commands are offered to copy. Agents without a plugin keep the MCP configuration and rules file, merged between Sandscale's markers.
