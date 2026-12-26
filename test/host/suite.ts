@@ -29,7 +29,7 @@ export async function run(): Promise<void> {
     async () => vscode.workspace.fs.stat(vscode.Uri.parse('sandscale-file:/sbx_x/workspace/a.txt')),
     (e: unknown) => e instanceof vscode.FileSystemError && /NoPermissions|Sign in/i.test(`${(e as { code?: string }).code} ${(e as Error).message}`),
   );
-  assert.equal(ext.packageJSON.version, '0.4.0');
+  assert.equal(ext.packageJSON.version, '0.4.1');
 
   // Signed out, a command that needs the account must not throw to the caller.
   await vscode.commands.executeCommand('sandscale.refresh');

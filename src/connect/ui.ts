@@ -8,12 +8,14 @@
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { detectHost, type Host } from './host';
+import { applyPlugin, commandLine, PLUGIN_AGENTS, planPlugin, realEnv, undoPlugin, type PluginAgent, type PluginEnv, type PluginUndoRecord } from './plugins';
 import { applyPlan, ConnectError, isFixture, isVerified, parseTargets, planTargets, undoRecord, type AgentTargets, type PlannedFile, type Target, type UndoRecord } from './targets';
 
 declare const SANDSCALE_AGENT_TARGETS: string;
 
 export const PREVIEW_SCHEME = 'sandscale-connect';
 const UNDO_KEY = 'sandscale.connectUndo';
+const PLUGIN_UNDO_KEY = 'sandscale.pluginUndo';
 const KEEP_UNDO = 5;
 /** Agents a folder can carry whatever the editor (the "other agents" command). */
 export const FOLDER_AGENTS = ['agents_md', 'copilot', 'cline', 'roo', 'goose'];
@@ -23,6 +25,8 @@ export interface ConnectDeps {
   mcpUrl: () => string;
   home?: string;
   targets?: () => AgentTargets;
+  /** How the agents' own install commands run (tests pass a fake). */
+  plugins?: () => PluginEnv;
   log?: (line: string) => void;
 }
 
@@ -117,12 +121,71 @@ async function run(deps: ConnectDeps, previews: PreviewDocuments, targets: Targe
   }
 }
 
+
+function pluginEnv(deps: ConnectDeps): PluginEnv {
+  return deps.plugins ? deps.plugins() : realEnv(deps.home ?? os.homedir());
+}
+
+/**
+ * Sets up Sandscale's plugin for one agent: shows the commands, asks, runs them, and records what
+ * it did for Undo. Where the agent's CLI is not on this machine, offers the commands to copy.
+ */
+export async function setUpPlugin(deps: ConnectDeps, agent: PluginAgent): Promise<PluginUndoRecord | undefined> {
+  const env = pluginEnv(deps);
+  const home = env.home;
+  const plan = await planPlugin(agent, env);
+  const lines = plan.todo.map((s) => `${s.title}\n    ${commandLine(s.run, home)}`);
+  if (!plan.todo.length) {
+    void vscode.window.showInformationMessage(`Sandscale's plugin is already set up for ${agent.name}. ${agent.after}`);
+    return undefined;
+  }
+  const already = plan.already.length ? `\n\nAlready on this machine, left as it is: ${plan.already.map((s) => s.title).join('; ')}.` : '';
+  if (!plan.cliFound) {
+    const all = plan.todo.map((s) => commandLine(s.run, home)).join('\n');
+    const pick = await vscode.window.showInformationMessage(
+      `${agent.name} is not installed on this machine (${agent.cli} was not found).`,
+      { modal: true, detail: `Run these where ${agent.name} is installed:\n\n${all}\n\n${agent.after}` },
+      'Copy Commands',
+    );
+    if (pick === 'Copy Commands') {
+      await vscode.env.clipboard.writeText(`${all}\n`);
+      void vscode.window.showInformationMessage('The commands are copied.');
+    }
+    return undefined;
+  }
+  const detail = `Sandscale's plugin brings ${agent.brings}. It updates itself through ${agent.name}.\n\nThese commands run on this machine, in order:\n\n${lines.join('\n')}${already}\n\nNo token is written: ${agent.name} asks you to sign in to Sandscale on first use. You can undo this. Documentation: ${agent.docs}`;
+  const choice = await vscode.window.showInformationMessage(`Set up Sandscale for ${agent.name}?`, { modal: true, detail }, 'Run Commands');
+  if (choice !== 'Run Commands') {
+    void vscode.window.showInformationMessage('Nothing was run.');
+    return undefined;
+  }
+  const result = await applyPlugin(plan, env);
+  if (result.failed) {
+    deps.log?.(`${agent.name}: ${result.failed.title} failed: ${result.failed.message}`);
+    void vscode.window.showWarningMessage(`Sandscale could not set up ${agent.name}: "${result.failed.title}" failed (${result.failed.message}).${result.rolledBack.length ? ' What this run had done was undone.' : ''} Run the commands yourself if you prefer: ${plan.todo.map((s) => commandLine(s.run, home)).join(' ; ')}`);
+    return undefined;
+  }
+  const record = result.record!;
+  const list = (deps.state.get<PluginUndoRecord[]>(PLUGIN_UNDO_KEY) ?? []).concat(record).slice(-KEEP_UNDO);
+  await deps.state.update(PLUGIN_UNDO_KEY, list);
+  deps.log?.(`${record.label}: ${record.done.map((d) => d.title).join('; ')}`);
+  void vscode.window.showInformationMessage(`${record.label}: done. ${agent.after}`, 'Undo').then((c) => {
+    if (c === 'Undo') void vscode.commands.executeCommand('sandscale.undoConnect');
+  });
+  return record;
+}
+
 function load(deps: ConnectDeps): AgentTargets {
   return (deps.targets ?? bundledTargets)();
 }
 
 /** One click: the detected editor's MCP configuration and rules. */
 export async function connectThisIde(deps: ConnectDeps, previews: PreviewDocuments, host = currentHost()): Promise<UndoRecord | undefined> {
+  const viaPlugin = PLUGIN_AGENTS.find((a) => a.id === host.id);
+  if (viaPlugin) {
+    await setUpPlugin(deps, viaPlugin);
+    return undefined;
+  }
   const doc = load(deps);
   let target = doc.targets.find((t) => t.id === host.id);
   if (target && !isVerified(target)) {
@@ -133,42 +196,73 @@ export async function connectThisIde(deps: ConnectDeps, previews: PreviewDocumen
   if (!target) {
     note = '';
     const pick = await vscode.window.showQuickPick(
-      doc.targets.filter(isVerified).map((t) => ({ label: t.name, description: t.files.map((f) => (f.scope === 'user' ? `~/${f.path}` : f.path)).join(', '), target: t })),
+      [
+        ...PLUGIN_AGENTS.map((a) => ({ label: a.name, description: 'Sandscale plugin', target: undefined as Target | undefined, plugin: a })),
+        ...doc.targets
+          .filter((t) => isVerified(t) && !PLUGIN_AGENTS.some((a) => a.id === t.id))
+          .map((t) => ({ label: t.name, description: t.files.map((f) => (f.scope === 'user' ? `~/${f.path}` : f.path)).join(', '), target: t as Target | undefined, plugin: undefined as PluginAgent | undefined })),
+      ],
       { title: `Sandscale does not recognize ${host.name}. Which agent should it connect?` },
     );
     if (!pick) return undefined;
-    target = pick.target;
+    if (pick.plugin) {
+      await setUpPlugin(deps, pick.plugin);
+      return undefined;
+    }
+    target = pick.target!;
   }
   return run(deps, previews, [target], `Connect Sandscale to ${target.name}'s agent`, note);
 }
 
-/** AGENTS.md, Copilot instructions, Cline, Roo, Goose: the agents a folder carries. */
+/**
+ * The agents of this machine and folder. Agents with a Sandscale plugin (Claude Code, Codex, Gemini
+ * CLI, Cursor) get the plugin through their own install commands; the others get the MCP
+ * configuration and a rules file, merged between Sandscale's markers.
+ */
 export async function connectOtherAgents(deps: ConnectDeps, previews: PreviewDocuments): Promise<UndoRecord | undefined> {
   const doc = load(deps);
-  const offered = doc.targets.filter((t) => FOLDER_AGENTS.includes(t.id) || (t.files.every((f) => f.scope === 'project') && !['vscode', 'vscodium', 'cursor', 'windsurf', 'kiro', 'trae', 'antigravity'].includes(t.id)));
-  const picks = await vscode.window.showQuickPick(
-    offered.map((t) => ({
+  const fallback = doc.targets.filter((t) => !PLUGIN_AGENTS.some((a) => a.id === t.id) && (FOLDER_AGENTS.includes(t.id) || (t.files.every((f) => f.scope === 'project') && !['vscode', 'vscodium', 'windsurf', 'kiro', 'trae', 'antigravity'].includes(t.id))));
+  const items = [
+    ...PLUGIN_AGENTS.map((a) => ({ label: a.name, description: 'Sandscale plugin', detail: `Runs ${a.name}'s own install commands; brings ${a.brings}.`, plugin: a, target: undefined as Target | undefined })),
+    ...fallback.map((t) => ({
       label: t.name,
       description: t.files.map((f) => f.path).join(', '),
       detail: isVerified(t) ? undefined : 'Not checked against its documentation yet: cannot be connected.',
-      target: t,
+      plugin: undefined as PluginAgent | undefined,
+      target: t as Target | undefined,
     })),
-    { title: 'Connect Sandscale to the agents of this folder', canPickMany: true },
-  );
+  ];
+  const picks = await vscode.window.showQuickPick(items, { title: 'Set up Sandscale for your agents', canPickMany: true });
   if (!picks?.length) return undefined;
-  const chosen = picks.map((p) => p.target);
+  const plugins = picks.flatMap((p) => (p.plugin ? [p.plugin] : []));
+  const chosen = picks.flatMap((p) => (p.target ? [p.target] : []));
   const unverified = chosen.filter((t) => !isVerified(t));
   if (unverified.length) {
     void vscode.window.showWarningMessage(`Sandscale cannot connect ${unverified.map((t) => t.name).join(', ')} yet: not checked against the documentation. Nothing was written.`);
     return undefined;
   }
+  for (const a of plugins) await setUpPlugin(deps, a);
+  if (!chosen.length) return undefined;
   return run(deps, previews, chosen, `Connect Sandscale to ${chosen.map((t) => t.name).join(', ')}`);
 }
 
 /** Puts back every file the last connection wrote. */
 export async function undoLast(deps: ConnectDeps): Promise<void> {
   const list = deps.state.get<UndoRecord[]>(UNDO_KEY) ?? [];
-  const last = list[list.length - 1];
+  const plugins = deps.state.get<PluginUndoRecord[]>(PLUGIN_UNDO_KEY) ?? [];
+  const lastPlugin = plugins[plugins.length - 1];
+  const lastFiles = list[list.length - 1];
+  if (lastPlugin && (!lastFiles || lastPlugin.at > lastFiles.at)) {
+    const detail = `Runs, in this order:\n\n${[...lastPlugin.done].reverse().map((d) => `${d.title}: ${commandLine(d.undo, pluginEnv(deps).home)}`).join('\n')}\n\nOnly what Sandscale added is removed.`;
+    const ok = await vscode.window.showWarningMessage(`Undo "${lastPlugin.label}"?`, { modal: true, detail }, 'Undo');
+    if (ok !== 'Undo') return;
+    const r = await undoPlugin(lastPlugin, pluginEnv(deps));
+    await deps.state.update(PLUGIN_UNDO_KEY, plugins.slice(0, -1));
+    deps.log?.(`Undo ${lastPlugin.label}: undone ${r.undone.join('; ') || 'none'}; failed ${r.failed.join('; ') || 'none'}`);
+    void vscode.window.showInformationMessage(r.failed.length ? `Undo could not finish: ${r.failed.join('; ')}. Run the commands above yourself.` : `Undone: ${lastPlugin.label}.`);
+    return;
+  }
+  const last = lastFiles;
   if (!last) {
     void vscode.window.showInformationMessage('Sandscale has nothing to undo.');
     return;

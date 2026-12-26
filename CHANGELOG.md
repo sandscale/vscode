@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (pre-release)
+
+- **Set up Sandscale for your agents.** For Claude Code, Codex, Gemini CLI and Cursor the extension installs Sandscale's own plugin (MCP server, skills, rules and, for Claude Code, hooks; it updates itself) through the agent's documented install commands, shown before they run, with Undo. Without the agent's CLI the commands are offered to copy. Agents without a plugin keep the MCP configuration and rules file, merged between Sandscale's markers.
+- Zed's settings folder is allowed for the MCP configuration.
+
 ## 0.4.0 (first public release, pre-release)
 
 - The activity bar icon is a single-colour silhouette of the Sandscale mark that follows the theme.

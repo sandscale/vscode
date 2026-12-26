@@ -73,10 +73,25 @@ editor the Sandscale MCP server:
 
 - VS Code: the server appears in the MCP servers list; start it there. It asks you to sign in to
   Sandscale the first time.
-- Cursor, Windsurf, Kiro, Antigravity, Trae and VSCodium: **Connect Sandscale to This IDE's
-  Agent** writes the editor's MCP configuration and its rules or steering file. It shows the diff
-  of every file and asks before writing, and **Undo Connecting Sandscale** puts every file back. No
-  token is written: the editor signs in when it first connects.
+- **Set up Sandscale for your agents** installs Sandscale's own plugin for the agents that have one,
+  through each agent's documented install commands, which it shows before running them:
+
+  | Agent | Install | Automated |
+  | --- | --- | --- |
+  | Claude Code | `claude plugin marketplace add sandscale/plugins`, then `claude plugin install sandscale@sandscale --scope user` | yes, when `claude` is installed |
+  | Codex | `codex plugin marketplace add sandscale/plugins`, then `codex plugin add sandscale@sandscale` | yes, when `codex` is installed |
+  | Gemini CLI | `gemini extensions install https://github.com/sandscale/gemini-cli-sandscale --consent --auto-update` | yes, when `gemini` is installed |
+  | Cursor | clones `sandscale/cursor-plugin` into `~/.cursor/plugins/local/sandscale` | yes, when `git` is installed |
+
+  Where the agent's CLI is not on this machine, the commands are offered to copy instead. Undo runs
+  the reverse commands and removes only what Sandscale added; a marketplace or plugin you already
+  had stays.
+- Agents without a Sandscale plugin (Windsurf, Kiro, Antigravity, VSCodium, GitHub Copilot, Cline,
+  Goose, OpenCode and any agent that reads `AGENTS.md`): **Connect Sandscale to This IDE's Agent**
+  and the same picker write the MCP configuration and a rules file, merged between Sandscale's
+  markers or in a file of their own. The extension shows the diff of every file and asks before
+  writing, and **Undo agent connection** puts every file back. No token is written: the agent signs
+  in when it first connects.
 
 ## Settings
 

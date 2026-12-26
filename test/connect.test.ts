@@ -450,10 +450,10 @@ describe('the connect commands', () => {
   });
 
   it('shows the diff of every file, asks, and writes nothing on Cancel', async () => {
-    const r = await connectThisIde(deps(), new PreviewDocuments(), detectHost({ appName: 'Cursor', uriScheme: 'cursor' }));
+    const r = await connectThisIde(deps(), new PreviewDocuments(), detectHost({ appName: 'Kiro', uriScheme: 'kiro' }));
     assert.equal(r, undefined);
-    assert.deepEqual(calls.diffs.sort(), ['.cursor/rules/sandscale.mdc: new file ↔ with Sandscale', '~/.cursor/mcp.json: new file ↔ with Sandscale']);
-    assert.deepEqual(calls.asked, ["Connect Sandscale to Cursor's agent?"]);
+    assert.deepEqual(calls.diffs.sort(), ['.kiro/settings/mcp.json: new file ↔ with Sandscale', '.kiro/steering/sandscale.md: new file ↔ with Sandscale']);
+    assert.deepEqual(calls.asked, ["Connect Sandscale to Kiro's agent?"]);
     assert.deepEqual(await fs.readdir(folder), []);
     assert.deepEqual(await fs.readdir(home), []);
   });
@@ -475,15 +475,14 @@ describe('the connect commands', () => {
   });
   it('asks which agent for an editor it does not recognize, offering only checked targets', async () => {
     await connectThisIde(deps(), new PreviewDocuments(), detectHost({ appName: 'Theia IDE', uriScheme: 'theia' }));
-    const offered = (calls.pick as { target: Target }[]).map((p) => p.target.id);
-    assert.ok(offered.includes('cursor') && !offered.includes('antigravity') && !offered.includes('trae'));
+    const offered = (calls.pick as { target?: Target; plugin?: { id: string } }[]).map((p) => p.plugin?.id ?? p.target!.id);
+    assert.ok(offered.includes('kiro') && !offered.includes('antigravity') && !offered.includes('trae'));
     assert.deepEqual(calls.diffs, []);
   });
   it('offers the folder\'s agents in Connect Other Agents', async () => {
     await connectOtherAgents(deps(), new PreviewDocuments());
-    const offered = (calls.pick as { target: Target }[]).map((p) => p.target.id);
-    for (const id of ['agents_md', 'copilot', 'cline', 'roo', 'goose']) assert.ok(offered.includes(id), id);
-    assert.ok(!offered.includes('cursor'));
+    const offered = (calls.pick as { target?: Target; plugin?: { id: string } }[]).map((p) => p.plugin?.id ?? p.target!.id);
+    for (const id of ['claude_code', 'codex', 'gemini_cli', 'cursor', 'agents_md', 'copilot', 'cline', 'roo', 'goose']) assert.ok(offered.includes(id), id);
   });
 });
 
