@@ -1,0 +1,80 @@
+# Changelog
+
+## 0.4.0 (first public release, pre-release)
+
+- The activity bar icon is a single-colour silhouette of the Sandscale mark that follows the theme.
+
+A pass on how the extension looks and behaves, and fixes for what a real organization showed.
+
+- **First run.** A signed-out view says what Sandscale is in one line and has one button, Sign in to
+  Sandscale. After sign-in, Start your first sandbox is one click; an empty section has one action.
+- **One view, clear sections.** Sandboxes (open), Workspaces, Workstations and Build hosts, with Snapshots,
+  Templates and Vault under More. Icons show state (running green, paused grey, starting a spinner, failed
+  red); a line is the state, size and time left; the rest is in the tooltip. A sandbox with no name is its
+  template and a short id.
+- **Actions where you look.** Hover for the two or three most common actions; everything else is in the
+  context menu in groups, with the destructive ones at the bottom, each asking first.
+- **New sandbox in one step.** Pick a template and it starts with your last size. Advanced options is a
+  step by step form with Back, a step counter and checks, and shows the server's costs.
+- **Calmer failures.** Each section loads when opened, on its own, and once more if slow; a section that
+  cannot load says so in one line with Retry, never a toast or an API message. Regions that do not serve
+  snapshots or templates are not asked. At most one error message of a kind a minute. Plain words with the
+  next step; the request id is in the output, not the message.
+- **Connecting to a running workspace** waits (with progress) for its SSH key instead of failing.
+- **Status bar** reads "Sandscale: 2 running, 1,340 h left"; signed out it reads "Sandscale: Sign in".
+- Commands are in the Sandscale category with sentence-case titles; item commands are not in the palette.
+- Fixed: "Cannot read properties of undefined (reading 'kind')" when an item command ran without an item.
+- Fixed: a failed or stuck snapshot says why in its tooltip and can be retried or deleted.
+
+## 0.3.1
+
+- Open Desktop hands a ticket URL only to the editor's own browser commands (Cursor's, the integrated
+  browser of VS Code 1.109 and later, the built-in Simple Browser): never to a command that merely has
+  the name, or that an installed extension declares.
+- A new single-use ticket for every browser tried; the system browser gets none.
+- No URL fragment or ticket reaches a log or a message, even inside another error's text.
+- A refusal that needs you in your own sign-in (`person_required`: an API key or an agent cannot open
+  a desktop) says so and offers Sign In.
+
+## 0.3.0
+
+- **Open Desktop opens inside the editor.** It asks Sandscale for a single-use ticket and shows the
+  workstation's desktop in Cursor's browser, the integrated browser of recent VS Code or the Simple
+  Browser panel, with the ticket in the URL fragment only. Where the desktop host does not serve the
+  editor page yet, or the editor has no browser, the console's page opens in the system browser as before.
+- New settings: `sandscale.desktopUrl` and `sandscale.desktopBrowser`.
+
+## 0.2.0
+
+Every resource in the view is now actionable, wherever Sandscale allows it.
+
+- New Sandbox with every option the server offers: template, vCPUs, memory, disk (with its
+  vCPU-hours cost), network, lifetime, name, environment variables and Vault secrets by name.
+- A sandbox's files open in the editor and save back (the editor refuses a save over a newer change in the box); new file, new folder,
+  upload, rename, delete. Add a sandbox's files to the Explorer.
+- New Sandbox from This Folder and Send Folder Changes, following the folder rules of Run here.
+- Change a sandbox's lifetime; start, follow and stop background processes.
+- Snapshots (start a sandbox from one, delete), Templates (from a Dockerfile, a running sandbox or a
+  snapshot; status; rebuild; delete) and Vault names (add and update through the console's secure
+  page, delete) in the view.
+- Preview links: copy; ports: close.
+- Workspaces: create, edit, delete, Open Terminal in Workspace, and an offer to install Remote SSH.
+- Workstations: create, delete, Open Desktop.
+- Build hosts: start a lease, run a command on the host and read its output, the host's earlier commands.
+- The status bar item opens the Sandscale view.
+- A sensitive action that Sandscale wants re-verified is not retried: the editor sends you to the console to do it there.
+
+## 0.1.0
+
+First release.
+
+- Sign in with the browser or with a code; sign out.
+- The Sandscale view: sandboxes, workspaces, workstations and build host leases, with start, stop,
+  pause and resume, fork, snapshot, a terminal, files, commands and their output, ports and
+  preview links.
+- Run here in Sandscale: the current file, a command, a `sandscale` task or tests from the Test
+  Explorer, in a sandbox of the folder; output in a terminal with the exit code.
+- Status bar: plan, vCPU-hours left, running boxes and unread notices.
+- One click to give this editor's AI the Sandscale MCP server.
+- Connect Sandscale to this editor's agent, or to other agents, with a preview of every file and an undo.
+- No telemetry. Sign-in tokens stay in the editor's secret storage; the access token is only in memory.

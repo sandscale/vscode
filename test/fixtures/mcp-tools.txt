@@ -1,0 +1,546 @@
+# Tool names and their argument names of the Sandscale MCP server (https://mcp.sandscale.dev/mcp),
+# a snapshot taken from server 67.13.30d. The connect tests check that every tool name in a file the
+# extension writes for an editor's agent is one of these.
+access_bindings_get id
+access_bindings_list node_id page_size page_token principal_id principal_type role_id state
+access_me_shared_resources_list region
+access_my_resource_requests_list region
+access_resources_effective_access_get id region type
+access_resources_requests_list id region type
+access_resources_sharing_list id region type
+access_role_get id
+access_roles_list page_size page_token scope
+access_roles_versions_list id
+account_invitations_accept body
+account_invitations_list
+account_invitations_lookup body
+account_invitations_preview body
+account_invitations_request_new body
+account_invitations_status body
+account_invitations_switch_account body
+approvals_get id query region
+approvals_pending_get query region
+audit_events_list action action_prefix from include_read_only limit offset outcome project_id region resource_type to
+audit_events_query from query region to
+audit_logs_chain_lanes_list region
+audit_logs_cold_segments_bundle_get region seq
+audit_logs_cold_segments_list organization_id region
+audit_logs_endpoint_activity_get category device_id limit offset region
+audit_logs_exports_download_get exportID region
+audit_logs_exports_get exportID region
+audit_logs_exports_list region
+audit_logs_merkle_checkpoints_list region
+audit_logs_merkle_checkpoints_verify_get region seq
+audit_logs_organization_get account action action_prefix before include_read_only limit outcome region resource_type
+audit_logs_retention_get region
+audit_logs_sessions_list region
+audit_logs_sessions_replay_get id region
+audit_logs_storage_stats_list region
+audit_logs_stream_get action action_prefix actor_type region resource_type
+audit_logs_tiering_get region
+audit_logs_verifications_get id region
+audit_logs_verifications_list limit region
+audit_logs_verify_get from region to
+backup_schedules_delete id orgID region
+backup_schedules_set body id orgID region
+backups_restore_points backupID body orgID region
+billing_card_checkout_start orgID
+billing_invoices_download_get invoiceID orgID
+billing_invoices_list orgID
+billing_payment_method_checkout_get checkoutID orgID
+billing_profile_get orgID
+billing_standing_get orgID
+billing_subscription_get orgID
+build_device_policies_list orgID region
+build_device_policies_set body class orgID region
+build_devices_list class host_id orgID region
+build_lab_hosts_devices_list hostID orgID region
+build_lab_hosts_enrolment_tokens_create body orgID region
+build_lab_hosts_enrolment_tokens_delete orgID region tokenID
+build_lab_hosts_enrolment_tokens_list orgID region
+build_lab_hosts_get hostID orgID region
+build_lab_hosts_list orgID region
+build_lab_hosts_release_claims body hostID orgID region
+build_lab_hosts_revoke body hostID orgID region
+build_lab_hosts_update body hostID orgID region
+build_lease_create devices orgID poolID purpose region repo size ttl_seconds
+build_lease_exec command cwd env leaseID orgID region stdin timeout_sec wait
+build_lease_get leaseID orgID region
+build_lease_release body leaseID orgID region
+build_lease_renew body leaseID orgID region
+build_lease_run_output context from ignore_case leaseID lines max_matches orgID pattern regex region runID to view
+build_leases_artifacts_content_get artifactID leaseID orgID region
+build_leases_artifacts_create body leaseID name orgID region run_id
+build_leases_artifacts_delete artifactID leaseID orgID region
+build_leases_artifacts_get artifactID leaseID orgID region
+build_leases_artifacts_list leaseID orgID region
+build_leases_caches_entries_set body cacheName key leaseID orgID region
+build_leases_caches_list leaseID orgID region
+build_leases_caches_restore_get cacheName key leaseID orgID prefix region
+build_leases_kill body leaseID orgID region
+build_leases_list limit orgID region scope state
+build_leases_network_get leaseID orgID region
+build_leases_runs_complete duration_ms exit_code leaseID orgID region runID
+build_leases_runs_create argv cwd leaseID orgID region
+build_leases_runs_get leaseID orgID region runID
+build_leases_runs_list leaseID orgID region
+build_leases_runs_log_get leaseID orgID region runID
+build_leases_runs_log_set body leaseID orgID region runID
+build_leases_ssh_certificate leaseID orgID public_key region
+build_leases_ssh_get leaseID orgID region
+build_leases_sync direction leaseID orgID region remote_dir
+build_login_wipes_list orgID region
+build_pools_caches_delete cacheName orgID poolID region
+build_pools_caches_list orgID poolID region
+build_pools_create body orgID region
+build_pools_delete orgID poolID region
+build_pools_get orgID poolID region
+build_pools_list orgID region
+build_pools_update body orgID poolID region
+build_quotas_list orgID region
+build_usage_get orgID region scope
+computer_click button double workstation_id x y
+computer_key keys workstation_id
+computer_screenshot workstation_id
+computer_scroll amount direction workstation_id x y
+computer_type text workstation_id
+directory_group_get id
+directory_group_members_list id page_size page_token
+directory_groups_effective_members_list id page_size page_token
+directory_groups_list filter order_by page_size page_token
+directory_groups_usage_get id
+directory_me_teams_list region
+directory_my_projects page_size page_token region
+discord_channels_list guildID region
+discord_connections_list region
+discord_message_post channel_id guild_id region text
+discord_status region
+entitlements_get
+execute code
+integrations_list region
+invitation_create display_name email invited_by_user_id organization_id
+invitation_revoke body id
+invitations_accept body region token
+invitations_delete invID orgID region
+invitations_list after limit organization_id status
+issue_link_create issue provider region target_id target_kind
+issue_link_delete linkID region
+issue_links_list issue_key provider region target_id target_kind
+issue_trackers_list region
+jira_status region
+linear_status region
+me_agent_approvals_get id region
+me_agent_approvals_list region state
+me_email_verification body
+me_notification_settings_list region
+me_notifications_list region
+me_notifications_unread_count_get region
+me_usage_get region
+member_remove id user_id
+members_list id limit offset
+my_api_key_delete id
+my_api_keys_list
+my_permissions node
+network_agent_hosts box_id box_kind cursor limit region
+network_box id kind region
+network_box_check host id kind port region
+network_check host port project region service user
+network_defaults_clear region service
+network_defaults_get region
+network_defaults_set box_open_reverify egress format new_box_default region service
+network_effective project region service user
+network_overview region
+network_presets region
+network_settings_get region
+network_traffic box_id box_kind cursor from group_by limit region to
+objects_delete_access_key body region
+objects_delete_bucket_lifecycle Name region
+objects_delete_bucket_policy body region
+objects_describe_objects_limits region
+objects_describe_objects_service region
+objects_get_bucket_lifecycle Name region
+objects_get_bucket_policy Name region
+objects_put_bucket_lifecycle body region
+objects_put_bucket_policy body region
+objects_update_access_key body region
+objects_update_bucket body region
+org_api_keys_delete id key_id
+org_api_keys_list id
+org_api_keys_scope_report_get id
+org_members_create id user_id
+organizations_list
+plan_get orgID
+projects_get id region
+quotas_alerts_list orgID region unacked_only
+quotas_forecast_get lookback_days orgID quotaID region
+quotas_get orgID quotaID region
+quotas_list active_only orgID region resource_type scope user_id
+quotas_pools_list orgID region
+quotas_report_get orgID region
+quotas_requests_list orgID region status
+quotas_usage_get orgID quotaID region
+regions_access_get query
+regions_list
+sandbox_activity_get days region
+sandbox_artifacts_approve id region target_path
+sandbox_artifacts_list region run_id status
+sandbox_artifacts_reject id reason region
+sandbox_batches_create command count cpu_count disk_mb image labels mem_mb metadata name network priority region snapshot_id template_id ttl_seconds
+sandbox_batches_get batchID region
+sandbox_caches_delete cacheId region
+sandbox_caches_list region
+sandbox_code_policy_get region
+sandbox_code_policy_set ask_first region
+sandbox_code_search code region
+sandbox_code_tasks_create code region wait_seconds
+sandbox_code_tasks_get region taskID wait_seconds
+sandbox_command_history_get access api_key_id cursor exit format from limit project_id q region sandbox_id to user_id
+sandbox_compute_activity_get days region scope
+sandbox_create caches command cpu_count disk_mb env environment_id idempotency_key image labels mem_mb metadata name network network_hosts network_presets priority private_network queue ref region repo runtime services snapshot_id template_id ttl_seconds vault_env
+sandbox_disk_grow disk_mb id region
+sandbox_docs_list region
+sandbox_download_file path sandbox_id
+sandbox_exec command env id notify_after_sec region stdin timeout_sec view wait workdir
+sandbox_file_link id path region
+sandbox_file_mkdir id path region
+sandbox_file_read depth id path region
+sandbox_file_remove id path recursive region
+sandbox_file_rename from id overwrite region to
+sandbox_file_stat id path region
+sandbox_file_write content id mode path region
+sandbox_forks_get forkId region
+sandbox_get id refused region
+sandbox_github_connections_create account_login account_type api_base_url github_app_id github_installation_id name private_key region scope source_id
+sandbox_github_connections_delete id region
+sandbox_github_connections_get id region
+sandbox_github_connections_list region
+sandbox_github_connections_rotate_secret body id region
+sandbox_github_jobs_cancel body id region
+sandbox_github_jobs_get id region
+sandbox_github_jobs_list limit open pool_id region
+sandbox_github_pools_create connection_id daily_job_limit max_concurrency max_job_minutes max_wait_minutes network on_refusal project_id region repo runner_group_id sizes
+sandbox_github_pools_delete id region
+sandbox_github_pools_get id region
+sandbox_github_pools_list connection_id region
+sandbox_github_pools_take_over body id region
+sandbox_github_pools_update daily_job_limit enabled id max_concurrency max_job_minutes max_wait_minutes on_refusal region sizes
+sandbox_github_sizes_list region
+sandbox_instances_caches_restore ecosystem id lockfile path region
+sandbox_instances_caches_save ecosystem id lockfile path region
+sandbox_instances_cdp_get id region
+sandbox_instances_desktop id origin region view_only
+sandbox_instances_desktop_connect_get id region
+sandbox_instances_desktop_get id region
+sandbox_instances_exec_batch_create commands env fail_fast id max_parallel region tail_bytes timeout_sec wait workdir
+sandbox_instances_exec_batch_get batchID id region tail_bytes wait
+sandbox_instances_files_upload_links dir id kind max_bytes mode path region
+sandbox_instances_fork copy_acknowledged count for_user id private_network region ttl_seconds vault_env
+sandbox_instances_forks_list cursor id limit region
+sandbox_instances_git_publish base body branch dir grant_id id message region repository title
+sandbox_instances_git_pull_requests base body branch grant_id id region title
+sandbox_instances_git_repositories_create connection_id id region repository
+sandbox_instances_git_repositories_delete grantID id region
+sandbox_instances_git_repositories_list id region
+sandbox_instances_keep_awake id reason region ttl_seconds
+sandbox_instances_metrics_list id region start
+sandbox_instances_network_get id region
+sandbox_instances_network_hosts_create hosts id region
+sandbox_instances_network_hosts_delete host id region
+sandbox_instances_ports_connect_get id port region
+sandbox_instances_ports_delete id port region
+sandbox_instances_ports_list id region
+sandbox_instances_ports_preview_links id port region ttl_seconds visibility
+sandbox_instances_prepare body id region
+sandbox_instances_preview_links_delete id linkId region
+sandbox_instances_preview_links_list id region
+sandbox_instances_project body dir id region
+sandbox_instances_project_changes_list dir id region
+sandbox_instances_pty_get id region
+sandbox_instances_sessions_connect_get id offset region sessionID
+sandbox_instances_sessions_create cols command env id pty region rows timeout_sec workdir
+sandbox_instances_sessions_delete id region sessionID
+sandbox_instances_sessions_get id max_bytes offset region sessionID wait
+sandbox_instances_sessions_input data data_base64 eof id region sessionID
+sandbox_instances_sessions_list id region
+sandbox_instances_sessions_resize cols id region rows sessionID
+sandbox_instances_sessions_signal id region sessionID signal
+sandbox_instances_sessions_tickets id origin region sessionID
+sandbox_instances_snapshots_list id region
+sandbox_instances_ssh_certificate id public_key region
+sandbox_instances_ssh_connect_get id region
+sandbox_instances_ssh_get id region
+sandbox_instances_terminal_availability_get id region
+sandbox_instances_terminal_get cols id region rows
+sandbox_instances_terminal_tickets id origin region
+sandbox_instances_test_results_list format id path region
+sandbox_instances_volumes_commit body id region volumeId
+sandbox_instances_volumes_create id mode mount_path region volume_id
+sandbox_instances_volumes_delete commit id region volumeId
+sandbox_instances_volumes_list id region
+sandbox_jobs_input data id region
+sandbox_jobs_pty_resize cols id region rows
+sandbox_kill_switch_get region
+sandbox_launch_options project_id region
+sandbox_list cursor limit project_id region started_after status template
+sandbox_logs from_chunk id region run_id
+sandbox_open_repository name pull_request ref region repository template_id
+sandbox_open_web region
+sandbox_open_web_disable body region
+sandbox_open_web_enable body region
+sandbox_openapi_yaml_get region
+sandbox_orgs_billing_usage_get end events id region start
+sandbox_output from lines max_matches offset path pattern port process_id regex run_id sandbox_id timeout_sec to view
+sandbox_pause id region
+sandbox_policy_egress_effective_get project_id region
+sandbox_policy_egress_get region
+sandbox_policy_egress_projects_get projectID region
+sandbox_policy_egress_projects_set presets projectID region revision rules
+sandbox_policy_egress_set apply_to mode presets region revision rules
+sandbox_policy_get region
+sandbox_policy_organization_get region
+sandbox_policy_organization_reset body region
+sandbox_policy_organization_set allowed_images allowed_templates custom_images_allowed max_network max_ttl_seconds region start_access
+sandbox_policy_port_exposure_get region
+sandbox_policy_port_exposure_set allowed_ports default_ttl_seconds max_open_per_sandbox max_ttl_seconds mode region
+sandbox_policy_projects_get projectID region
+sandbox_policy_projects_list region
+sandbox_policy_projects_reset body projectID region
+sandbox_policy_projects_set allowed_images allowed_templates custom_images_allowed max_network max_ttl_seconds projectID region start_access
+sandbox_policy_public_preview_get region
+sandbox_policy_public_preview_set public_links region
+sandbox_policy_remote_desktop_get region
+sandbox_policy_remote_desktop_set drive_redirection region
+sandbox_policy_set allowed_providers egress_allowlist egress_presets max_concurrent max_cpu max_cpu_cores_per_user max_disk_mb max_exec_time_sec max_mem_mb max_memory_gb_per_user max_workspaces_per_user region
+sandbox_policy_snapshots_list region
+sandbox_policy_snapshots_set enabled max_snapshot_bytes max_snapshots max_total_bytes region retention_days
+sandbox_policy_ssh_get region
+sandbox_policy_ssh_set cert_ttl_seconds enabled max_session_seconds mode region
+sandbox_policy_storage_get region
+sandbox_policy_storage_set cache_ttl_days caches_enabled max_cache_entry_bytes max_cache_total_bytes max_volume_bytes max_volumes region volumes_enabled
+sandbox_policy_warm_pool_get region
+sandbox_policy_warm_pool_set pools region
+sandbox_port_expose id port protocol region ttl_seconds
+sandbox_port_request body body_base64 headers id method path port region timeout_sec
+sandbox_preview_links_authorize origin region state
+sandbox_private_network_get networkId region
+sandbox_private_network_join body id region
+sandbox_private_network_kill networkId reason region
+sandbox_private_network_leave id region
+sandbox_private_network_lift networkId region
+sandbox_private_network_policy_get region
+sandbox_private_network_policy_set mode projects region wider_peers
+sandbox_private_networks region
+sandbox_private_networks_kill_all reason region
+sandbox_private_networks_lift_all region
+sandbox_process action command env eof force input interactive process_id pty sandbox_id workdir
+sandbox_process_read action offset path port process_id run_id sandbox_id tail_bytes timeout_sec
+sandbox_queue_delete entryID region
+sandbox_queue_get entryID region
+sandbox_queue_list limit region
+sandbox_quota_get region
+sandbox_resume id region
+sandbox_run command commands env run_id sandbox_id timeout_sec wait_sec workdir
+sandbox_run_get id region
+sandbox_run_output context from id ignore_case lines max_matches pattern regex region stream tail_bytes to view wait
+sandbox_runs_delete id region
+sandbox_runs_list id region
+sandbox_runs_list_all region
+sandbox_runs_test_results_list format id region
+sandbox_services id region
+sandbox_services_set id region services
+sandbox_set_timeout id region timeout_seconds
+sandbox_snapshot_create id label region
+sandbox_snapshot_delete region snapshotId
+sandbox_snapshots_get region snapshotId
+sandbox_snapshots_list limit region
+sandbox_sources_available_repositories_list region sourceID
+sandbox_sources_get region sourceID
+sandbox_sources_list region
+sandbox_sources_repositories_list region sourceID
+sandbox_stop sandbox_id
+sandbox_templates_build_logs_list follow id region
+sandbox_templates_build_status_get id region watch
+sandbox_templates_create build_args cpu_count disk_size_mb dockerfile image mem_size_mb name region registry_auth snapshot_id version
+sandbox_templates_delete id region
+sandbox_templates_get id region
+sandbox_templates_list region
+sandbox_terminate id region
+sandbox_trace_export_delete region
+sandbox_trace_export_get region
+sandbox_trace_export_set enabled endpoint headers protocol region
+sandbox_trace_export_test body region
+sandbox_traces_get region traceId
+sandbox_traces_list cursor from limit region sandbox_id to
+sandbox_upload_file content content_base64 mode path sandbox_id
+sandbox_upload_folder archive_base64 dir files sandbox_id
+sandbox_volumes_create max_bytes name region
+sandbox_volumes_delete region volumeId
+sandbox_volumes_get region volumeId
+sandbox_volumes_list region
+sandbox_webhooks_create events format lease_lead_seconds region url
+sandbox_webhooks_delete id region
+sandbox_webhooks_deliveries_list before id limit region
+sandbox_webhooks_deliveries_redeliver body deliveryId id region
+sandbox_webhooks_event_types_list region
+sandbox_webhooks_get id region
+sandbox_webhooks_list region
+sandbox_webhooks_rotate_secret id overlap_seconds region
+sandbox_webhooks_test body id region
+sandbox_workers_list region
+sandscale_approval_status approval_id
+sandscale_billing_get orgID
+sandscale_billing_portal orgID
+sandscale_call args confirm idempotency_key operation
+sandscale_capabilities
+sandscale_checkout_start interval orgID plan seats
+sandscale_inbox
+sandscale_notices_list orgID
+sandscale_read args operation
+sandscale_regions_list query
+sandscale_search limit operation query
+sandscale_spend_caps_get capID orgID
+sandscale_spend_caps_list orgID
+sandscale_usage_get
+search code
+shares_delete orgID region shareID
+slack_channels_list region teamID
+slack_connections_list region
+slack_message_post channel_id region team_id text
+slack_status region
+storage_access_key_create Buckets CIDRs Description ExpiresInDays Permissions Prefixes region
+storage_access_keys_list All region
+storage_bucket_create ContentClass DataEvents Name ObjectLock Versioning region
+storage_bucket_delete Name region
+storage_bucket_describe Name region
+storage_buckets_list MaxResults NextToken region
+support_case_attachment_get attachmentID caseID
+support_case_create attachments description kind request_ids resource_id resource_kind resource_region severity title
+support_case_get caseID
+support_case_list cursor kind limit scope status
+task_status task_id wait_seconds
+teams_channels_list region teamID
+teams_connections_list region
+teams_get id region
+teams_message_post channel_id region team_id text
+teams_status region
+templates_access_get id orgID region
+templates_access_set body id orgID region
+templates_builtins_list orgID region
+templates_create access builtin description icon manifest name orgID region version_message version_name
+templates_delete id orgID region
+templates_deprecate body id orgID region
+templates_get id orgID region
+templates_permissions_delete id orgID region subjectID
+templates_permissions_list id orgID region
+templates_permissions_set id orgID region role subject_id subject_type
+templates_stats_list id orgID region
+templates_undeprecate body id orgID region
+templates_update description icon id name orgID region
+templates_versions_activate body id orgID region vid
+templates_versions_archive_get id orgID region vid
+templates_versions_create body id orgID region
+templates_versions_get id orgID region vid
+templates_versions_list id include_archived orgID region
+templates_versions_parameters_list id orgID region vid
+tokens_delete orgID region tokenID
+usage_get month orgID
+users_invitations_resend body id
+vault_list_secrets mount path
+vault_mounts_list region
+vault_secret_delete mount path region
+vault_secret_destroy mount path region
+vault_secret_metadata_get mount path region
+vault_secret_names_list mount path region
+vault_secret_request key path purpose replace_version
+vault_secret_write data mount options path region
+whoami
+workspace_backup_capability id orgID region
+workspace_backup_create id orgID region type
+workspace_backup_delete backupID orgID region
+workspace_backup_get backupID orgID region
+workspace_backup_restore backupID orgID region workspace_id
+workspace_backup_schedule_create frequency id orgID region retention_policy
+workspace_backup_schedule_get id orgID region
+workspace_backup_verify backupID orgID region
+workspace_backups_list id orgID region
+workspace_builds_list limit orgID region wsID
+workspace_create autostart autostart_schedule idle_timeout_seconds name orgID parameters region template_id template_version_id ttl_seconds
+workspace_delete orgID region wsID
+workspace_exec command env orgID region stdin timeout_sec wait workdir workspace_id wsID
+workspace_get orgID region wsID
+workspace_list all cursor limit orgID region
+workspace_moves_get orgID region wsID
+workspace_rebuild orgID parameters region template_version_id wsID
+workspace_restore_on_another_host confirm_backup_taken_at from_backup_id orgID region wsID
+workspace_run_output context from ignore_case lines max_matches orgID pattern regex region runID stream to view wait wsID
+workspace_run_stop body orgID region runID wsID
+workspace_start body orgID region workspace_id wsID
+workspace_stop body orgID region wsID
+workspace_template_launch_options id orgID region version
+workspace_templates_list cursor include_deleted limit orgID region
+workspace_update autostart autostart_schedule idle_timeout_seconds orgID region ttl_seconds wsID
+workspaces_agent_config_get name orgID region type wsID
+workspaces_agent_config_set body orgID region wsID
+workspaces_agent_get orgID region wsID
+workspaces_agent_logs_list orgID region wsID
+workspaces_agent_logs_stream_get orgID region wsID
+workspaces_apps_list orgID region wsID
+workspaces_apps_share_update orgID region share_level slug wsID
+workspaces_backup_stats_list id orgID region
+workspaces_backups_verify_all body id orgID region
+workspaces_builds_get buildID orgID region wsID
+workspaces_builds_logs_list after buildID limit orgID region wsID
+workspaces_builds_logs_stream_get buildID orgID region wsID
+workspaces_connect_get orgID region wsID
+workspaces_desktop orgID origin region view_only wsID
+workspaces_desktop_connect_get orgID region wsID
+workspaces_desktop_get orgID region wsID
+workspaces_git_credentials_delete host orgID region wsID
+workspaces_git_credentials_list orgID region wsID
+workspaces_git_credentials_set body host orgID region wsID
+workspaces_guest body orgID region wsID
+workspaces_guest_delete orgID region wsID
+workspaces_invitations_list orgID region wsID
+workspaces_invite body orgID region wsID
+workspaces_lifecycle_policy_get orgID region
+workspaces_lifecycle_policy_set body orgID region
+workspaces_metrics_dashboard_get id orgID region
+workspaces_metrics_definitions_list id orgID region
+workspaces_metrics_latest_get id orgID region
+workspaces_metrics_list id orgID region
+workspaces_network_get orgID region wsID
+workspaces_network_set hosts network orgID presets region wsID
+workspaces_open_get ide orgID region wsID
+workspaces_permissions_list orgID region wsID
+workspaces_policy_get orgID region
+workspaces_policy_set body orgID region
+workspaces_pty_get orgID region wsID
+workspaces_restore_points_list id orgID region
+workspaces_share body orgID region wsID
+workspaces_shares_list orgID region wsID
+workspaces_ssh_certificate body orgID region wsID
+workspaces_ssh_get orgID region wsID
+workspaces_ssh_host_ca_get orgID region
+workspaces_terminal_availability_get orgID region wsID
+workspaces_terminal_get orgID region wsID
+workspaces_terminal_tickets body orgID region wsID
+workspaces_tokens body orgID region wsID
+workspaces_tokens_list orgID region wsID
+workstation_activity before id limit region
+workstation_computer action amount button direction id keys region text to_x to_y x y
+workstation_create agent_id cpu_count disk_gb idle_minutes mem_mb name network project_id region template_id
+workstation_delete id region
+workstation_desktop_watch id origin region ttl_seconds
+workstation_get id region
+workstation_hand_back id region
+workstation_launch_options region
+workstation_list region
+workstation_rdp_connect id region
+workstation_rdp_open drive_redirection id region ttl_seconds
+workstation_schedule_clear id region
+workstation_schedule_set days from id region to tz
+workstation_sleep id region
+workstation_stop id region
+workstation_take_control id origin region ttl_seconds
+workstation_wake id region workstation_id
+workstations_network_get id region

@@ -1,0 +1,50 @@
+# Copyright 2026 Neural Inverse
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
+      # Type-checks, runs the unit tests (Node, no display), bundles, packages and checks the .vsix.
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandscale-vsix
+          path: dist-package/sandscale.vsix
+          retention-days: 14
+
+  host:
+    name: Real VS Code (xvfb)
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: xvfb-run -a node scripts/host-test.mjs stable

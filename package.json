@@ -1,0 +1,1271 @@
+{
+  "name": "sandscale",
+  "displayName": "Sandscale",
+  "description": "Sandboxes, workspaces, workstations and build hosts from Sandscale in your editor: run a file, a task or tests in a cloud box, open a terminal, and let your editor's AI offload work through the Sandscale MCP server.",
+  "version": "0.4.0",
+  "publisher": "sandscale",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "homepage": "https://github.com/sandscale/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/sandscale/vscode/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sandscale/vscode.git"
+  },
+  "galleryBanner": {
+    "color": "#0b0f19",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Testing",
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "sandscale",
+    "sandbox",
+    "cloud",
+    "remote",
+    "mcp",
+    "agents"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Run here in Sandscale uploads files of the folder; it is off in an untrusted folder."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "The Sandscale view and the files of a sandbox work in a virtual workspace; sending a folder and Run here need a folder on this machine."
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished",
+    "onFileSystem:sandscale-file"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sandscale",
+          "title": "Sandscale",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "sandscale": [
+        {
+          "id": "sandscale.resources",
+          "name": "Sandscale",
+          "icon": "media/activity.svg",
+          "contextualTitle": "Sandscale"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "sandscale.resources",
+        "contents": "Run code, builds and AI agents in clean cloud computers, without leaving your editor.\n[Sign in to Sandscale](command:sandscale.signIn)\nNo browser on this machine? [Sign in with a code](command:sandscale.signInWithCode)",
+        "when": "!sandscale.signedIn"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "sandscale.mcp",
+        "label": "Sandscale"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "sandscale",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The command to run in a Sandscale sandbox, in /workspace."
+          },
+          "template": {
+            "type": "string",
+            "description": "The template of a new sandbox (default: the sandscale.template setting)."
+          },
+          "upload": {
+            "type": "boolean",
+            "description": "Upload the workspace folder first (default true)."
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "sandscale.signIn",
+        "title": "Sign in",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.signInWithCode",
+        "title": "Sign in with a code",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.signOut",
+        "title": "Sign out",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.refresh",
+        "title": "Refresh",
+        "category": "Sandscale",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sandscale.createSandbox",
+        "title": "New sandbox",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.stop",
+        "title": "Stop",
+        "category": "Sandscale",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "sandscale.start",
+        "title": "Start",
+        "category": "Sandscale",
+        "icon": "$(play)"
+      },
+      {
+        "command": "sandscale.pause",
+        "title": "Pause",
+        "category": "Sandscale",
+        "icon": "$(debug-pause)"
+      },
+      {
+        "command": "sandscale.resume",
+        "title": "Resume",
+        "category": "Sandscale",
+        "icon": "$(play)"
+      },
+      {
+        "command": "sandscale.fork",
+        "title": "Fork",
+        "category": "Sandscale",
+        "icon": "$(repo-forked)"
+      },
+      {
+        "command": "sandscale.snapshot",
+        "title": "Take a snapshot",
+        "category": "Sandscale",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "sandscale.openTerminal",
+        "title": "Open terminal",
+        "category": "Sandscale",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "sandscale.showLogs",
+        "title": "Show output",
+        "category": "Sandscale",
+        "icon": "$(output)"
+      },
+      {
+        "command": "sandscale.openFile",
+        "title": "Open file",
+        "category": "Sandscale",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "sandscale.downloadFile",
+        "title": "Save a copy",
+        "category": "Sandscale",
+        "icon": "$(save-as)"
+      },
+      {
+        "command": "sandscale.exposePort",
+        "title": "Make a preview link",
+        "category": "Sandscale",
+        "icon": "$(link)"
+      },
+      {
+        "command": "sandscale.openPreview",
+        "title": "Open preview",
+        "category": "Sandscale",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "sandscale.revokePreview",
+        "title": "Revoke preview link",
+        "category": "Sandscale",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "sandscale.copyId",
+        "title": "Copy ID",
+        "category": "Sandscale",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "sandscale.openInConsole",
+        "title": "Open in the console",
+        "category": "Sandscale",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "sandscale.openRemote",
+        "title": "Open in a new window",
+        "category": "Sandscale",
+        "icon": "$(remote)"
+      },
+      {
+        "command": "sandscale.renewLease",
+        "title": "Add time",
+        "category": "Sandscale",
+        "icon": "$(clock)"
+      },
+      {
+        "command": "sandscale.runFile",
+        "title": "Run this file in Sandscale",
+        "category": "Sandscale",
+        "icon": "$(cloud)"
+      },
+      {
+        "command": "sandscale.runCommand",
+        "title": "Run a command in Sandscale",
+        "category": "Sandscale",
+        "icon": "$(cloud)"
+      },
+      {
+        "command": "sandscale.registerMcp",
+        "title": "Add Sandscale to this editor's AI",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.showInbox",
+        "title": "Show notices",
+        "category": "Sandscale",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "sandscale.showAccount",
+        "title": "Show plan and usage",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.connectAgent",
+        "title": "Connect this editor's agent",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.connectOtherAgents",
+        "title": "Connect other agents in this folder",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.undoConnect",
+        "title": "Undo agent connection",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.createSandboxFromFolder",
+        "title": "New sandbox from this folder",
+        "category": "Sandscale",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "sandscale.syncFolder",
+        "title": "Send folder changes to a sandbox",
+        "category": "Sandscale",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "sandscale.extend",
+        "title": "Change lifetime",
+        "category": "Sandscale",
+        "icon": "$(clock)"
+      },
+      {
+        "command": "sandscale.addToExplorer",
+        "title": "Add files to the Explorer",
+        "category": "Sandscale",
+        "icon": "$(folder-library)"
+      },
+      {
+        "command": "sandscale.newFile",
+        "title": "New file",
+        "category": "Sandscale",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "sandscale.newFolder",
+        "title": "New folder",
+        "category": "Sandscale",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "sandscale.uploadFile",
+        "title": "Upload files",
+        "category": "Sandscale",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "sandscale.renameFile",
+        "title": "Rename",
+        "category": "Sandscale",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sandscale.deleteFile",
+        "title": "Delete",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.restoreSnapshot",
+        "title": "Start a sandbox from this snapshot",
+        "category": "Sandscale",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "sandscale.deleteSnapshot",
+        "title": "Delete snapshot",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.createTemplate",
+        "title": "New template",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.templateStatus",
+        "title": "Show build status",
+        "category": "Sandscale",
+        "icon": "$(info)"
+      },
+      {
+        "command": "sandscale.rebuildTemplate",
+        "title": "Rebuild from a Dockerfile",
+        "category": "Sandscale",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sandscale.deleteTemplate",
+        "title": "Delete template",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.closePort",
+        "title": "Close port",
+        "category": "Sandscale",
+        "icon": "$(close)"
+      },
+      {
+        "command": "sandscale.copyPreviewLink",
+        "title": "Copy preview link",
+        "category": "Sandscale",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "sandscale.startProcess",
+        "title": "Start a background process",
+        "category": "Sandscale",
+        "icon": "$(play)"
+      },
+      {
+        "command": "sandscale.killProcess",
+        "title": "Stop process",
+        "category": "Sandscale",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "sandscale.processLogs",
+        "title": "Show process output",
+        "category": "Sandscale",
+        "icon": "$(output)"
+      },
+      {
+        "command": "sandscale.createWorkspace",
+        "title": "New workspace",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.editWorkspace",
+        "title": "Edit workspace",
+        "category": "Sandscale",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sandscale.deleteWorkspace",
+        "title": "Delete workspace",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.workspaceTerminal",
+        "title": "Open terminal in workspace",
+        "category": "Sandscale",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "sandscale.createWorkstation",
+        "title": "New workstation",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.deleteWorkstation",
+        "title": "Delete workstation",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.openDesktop",
+        "title": "Open desktop",
+        "category": "Sandscale",
+        "icon": "$(device-desktop)"
+      },
+      {
+        "command": "sandscale.startLease",
+        "title": "Start a build host",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.runOnLease",
+        "title": "Run a command on this host",
+        "category": "Sandscale",
+        "icon": "$(play)"
+      },
+      {
+        "command": "sandscale.showLeaseRun",
+        "title": "Show run output",
+        "category": "Sandscale",
+        "icon": "$(output)"
+      },
+      {
+        "command": "sandscale.addSecret",
+        "title": "Add a secret in the console",
+        "category": "Sandscale",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sandscale.updateSecret",
+        "title": "Update in the console",
+        "category": "Sandscale",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sandscale.deleteSecret",
+        "title": "Delete secret",
+        "category": "Sandscale",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sandscale.retrySection",
+        "title": "Retry",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.refreshNode",
+        "title": "Retry",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.retrySnapshot",
+        "title": "Retry snapshot",
+        "category": "Sandscale",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "sandscale.createSandbox",
+          "when": "view == sandscale.resources && sandscale.signedIn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sandscale.refresh",
+          "when": "view == sandscale.resources && sandscale.signedIn",
+          "group": "navigation@2"
+        },
+        {
+          "command": "sandscale.showAccount",
+          "when": "view == sandscale.resources && sandscale.signedIn",
+          "group": "1_account@1"
+        },
+        {
+          "command": "sandscale.showInbox",
+          "when": "view == sandscale.resources && sandscale.signedIn",
+          "group": "1_account@2"
+        },
+        {
+          "command": "sandscale.connectAgent",
+          "when": "view == sandscale.resources",
+          "group": "2_ai@1"
+        },
+        {
+          "command": "sandscale.connectOtherAgents",
+          "when": "view == sandscale.resources",
+          "group": "2_ai@2"
+        },
+        {
+          "command": "sandscale.registerMcp",
+          "when": "view == sandscale.resources",
+          "group": "2_ai@3"
+        },
+        {
+          "command": "sandscale.signOut",
+          "when": "view == sandscale.resources && sandscale.signedIn",
+          "group": "9_signout@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sandscale.openTerminal",
+          "when": "view == sandscale.resources && viewItem =~ /\\bterminal\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "sandscale.openTerminal",
+          "when": "view == sandscale.resources && viewItem =~ /\\bterminal\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.stop",
+          "when": "view == sandscale.resources && viewItem =~ /\\bstop\\b/",
+          "group": "inline@3"
+        },
+        {
+          "command": "sandscale.stop",
+          "when": "view == sandscale.resources && viewItem =~ /\\bstop\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.openInConsole",
+          "when": "view == sandscale.resources && viewItem =~ /\\bconsole\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "sandscale.openInConsole",
+          "when": "view == sandscale.resources && viewItem =~ /\\bconsole\\b/",
+          "group": "1_open@9"
+        },
+        {
+          "command": "sandscale.addToExplorer",
+          "when": "view == sandscale.resources && viewItem =~ /\\bexplorer\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "sandscale.syncFolder",
+          "when": "view == sandscale.resources && viewItem =~ /\\bsync\\b/",
+          "group": "2_work@1"
+        },
+        {
+          "command": "sandscale.startProcess",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewproc\\b/",
+          "group": "2_work@2"
+        },
+        {
+          "command": "sandscale.exposePort",
+          "when": "view == sandscale.resources && viewItem =~ /\\bports\\b/",
+          "group": "2_work@3"
+        },
+        {
+          "command": "sandscale.exposePort",
+          "when": "view == sandscale.resources && viewItem =~ /\\bmakelink\\b/",
+          "group": "2_work@3"
+        },
+        {
+          "command": "sandscale.snapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\bsnapshot\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.fork",
+          "when": "view == sandscale.resources && viewItem =~ /\\bfork\\b/",
+          "group": "3_manage@2"
+        },
+        {
+          "command": "sandscale.extend",
+          "when": "view == sandscale.resources && viewItem =~ /\\bextend\\b/",
+          "group": "3_manage@3"
+        },
+        {
+          "command": "sandscale.createTemplate",
+          "when": "view == sandscale.resources && viewItem =~ /\\btplfrombox\\b/",
+          "group": "3_manage@4"
+        },
+        {
+          "command": "sandscale.pause",
+          "when": "view == sandscale.resources && viewItem =~ /\\bpause\\b/",
+          "group": "3_manage@5"
+        },
+        {
+          "command": "sandscale.resume",
+          "when": "view == sandscale.resources && viewItem =~ /\\bresume\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.resume",
+          "when": "view == sandscale.resources && viewItem =~ /\\bresume\\b/",
+          "group": "3_manage@5"
+        },
+        {
+          "command": "sandscale.start",
+          "when": "view == sandscale.resources && viewItem =~ /\\bstart\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.start",
+          "when": "view == sandscale.resources && viewItem =~ /\\bstart\\b/",
+          "group": "3_manage@6"
+        },
+        {
+          "command": "sandscale.copyId",
+          "when": "view == sandscale.resources && viewItem =~ /\\bid\\b/",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "sandscale.openFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bfile\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.downloadFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bfile\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "sandscale.newFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewfile\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.newFolder",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewfolder\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "sandscale.uploadFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bupload\\b/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "sandscale.renameFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\brename\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.deleteFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletefile\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.newFile",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewfile\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.openPreview",
+          "when": "view == sandscale.resources && viewItem =~ /\\bpreviewlink\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.openPreview",
+          "when": "view == sandscale.resources && viewItem =~ /\\bpreviewlink\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.copyPreviewLink",
+          "when": "view == sandscale.resources && viewItem =~ /\\bcopylink\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "sandscale.revokePreview",
+          "when": "view == sandscale.resources && viewItem =~ /\\bpreviewlink\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.closePort",
+          "when": "view == sandscale.resources && viewItem =~ /\\bcloseport\\b/",
+          "group": "9_danger@2"
+        },
+        {
+          "command": "sandscale.killProcess",
+          "when": "view == sandscale.resources && viewItem =~ /\\bkillproc\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.killProcess",
+          "when": "view == sandscale.resources && viewItem =~ /\\bkillproc\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.processLogs",
+          "when": "view == sandscale.resources && viewItem =~ /\\bproclogs\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.showLogs",
+          "when": "view == sandscale.resources && viewItem =~ /\\bcommand\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.openRemote",
+          "when": "view == sandscale.resources && viewItem =~ /\\bremote\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.openRemote",
+          "when": "view == sandscale.resources && viewItem =~ /\\bremote\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.workspaceTerminal",
+          "when": "view == sandscale.resources && viewItem =~ /\\bwsterminal\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.workspaceTerminal",
+          "when": "view == sandscale.resources && viewItem =~ /\\bwsterminal\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "sandscale.editWorkspace",
+          "when": "view == sandscale.resources && viewItem =~ /\\beditws\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.deleteWorkspace",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletews\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.openDesktop",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdesktop\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.openDesktop",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdesktop\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.deleteWorkstation",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletest\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.runOnLease",
+          "when": "view == sandscale.resources && viewItem =~ /\\brunlease\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.runOnLease",
+          "when": "view == sandscale.resources && viewItem =~ /\\brunlease\\b/",
+          "group": "2_work@1"
+        },
+        {
+          "command": "sandscale.renewLease",
+          "when": "view == sandscale.resources && viewItem =~ /\\brenew\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.showLeaseRun",
+          "when": "view == sandscale.resources && viewItem =~ /\\bleaserun\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.restoreSnapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\brestore\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.restoreSnapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\brestore\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.createTemplate",
+          "when": "view == sandscale.resources && viewItem =~ /\\btplfromsnap\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.retrySnapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\bretrysnap\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.retrySnapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\bretrysnap\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.deleteSnapshot",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletesnap\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.templateStatus",
+          "when": "view == sandscale.resources && viewItem =~ /\\btplstatus\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.rebuildTemplate",
+          "when": "view == sandscale.resources && viewItem =~ /\\btplrebuild\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.deleteTemplate",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletetpl\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.updateSecret",
+          "when": "view == sandscale.resources && viewItem =~ /\\bupdatesecret\\b/",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "sandscale.deleteSecret",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdeletesecret\\b/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.createSandbox",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewbox\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.createSandboxFromFolder",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewboxfolder\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "sandscale.createWorkspace",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewws\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.createWorkstation",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewst\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.startLease",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewlease\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.createTemplate",
+          "when": "view == sandscale.resources && viewItem =~ /\\bnewtpl\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.addSecret",
+          "when": "view == sandscale.resources && viewItem =~ /\\baddsecret\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sandscale.addSecret",
+          "when": "view == sandscale.resources && viewItem =~ /\\baddsecret\\b/",
+          "group": "1_open@1"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "sandscale.runFile",
+          "when": "sandscale.signedIn && resourceScheme == file && isWorkspaceTrusted",
+          "group": "navigation@9"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "sandscale.runFile",
+          "when": "sandscale.signedIn && !explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "sandscale@1"
+        },
+        {
+          "command": "sandscale.createSandboxFromFolder",
+          "when": "sandscale.signedIn && explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "sandscale"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "sandscale.signIn",
+          "when": "!sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.signInWithCode",
+          "when": "!sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.signOut",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.refresh",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.createSandbox",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.stop",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.start",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.pause",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.resume",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.fork",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.snapshot",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openTerminal",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.showLogs",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.downloadFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.exposePort",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openPreview",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.revokePreview",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.copyId",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openInConsole",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openRemote",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.renewLease",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.runFile",
+          "when": "sandscale.signedIn && isWorkspaceTrusted"
+        },
+        {
+          "command": "sandscale.runCommand",
+          "when": "sandscale.signedIn && isWorkspaceTrusted"
+        },
+        {
+          "command": "sandscale.showInbox",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.showAccount",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.createSandboxFromFolder",
+          "when": "sandscale.signedIn && isWorkspaceTrusted"
+        },
+        {
+          "command": "sandscale.syncFolder",
+          "when": "sandscale.signedIn && isWorkspaceTrusted"
+        },
+        {
+          "command": "sandscale.extend",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.addToExplorer",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.newFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.newFolder",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.uploadFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.renameFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.deleteFile",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.restoreSnapshot",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.deleteSnapshot",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.createTemplate",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.templateStatus",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.rebuildTemplate",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.deleteTemplate",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.closePort",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.copyPreviewLink",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.startProcess",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.killProcess",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.processLogs",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.createWorkspace",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.editWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.deleteWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.workspaceTerminal",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.createWorkstation",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.deleteWorkstation",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.openDesktop",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.startLease",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.runOnLease",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.showLeaseRun",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.addSecret",
+          "when": "sandscale.signedIn"
+        },
+        {
+          "command": "sandscale.updateSecret",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.deleteSecret",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.retrySection",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.refreshNode",
+          "when": "false"
+        },
+        {
+          "command": "sandscale.retrySnapshot",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Sandscale",
+      "properties": {
+        "sandscale.apiUrl": {
+          "type": "string",
+          "default": "https://api.sandscale.dev",
+          "scope": "application",
+          "markdownDescription": "Sandscale's API. Change it only for a self-hosted Sandscale: https, or http to a loopback address."
+        },
+        "sandscale.signInUrl": {
+          "type": "string",
+          "default": "https://auth.sandscale.dev",
+          "scope": "application",
+          "markdownDescription": "Sandscale's sign-in (the OAuth issuer). Change it only for a self-hosted Sandscale."
+        },
+        "sandscale.consoleUrl": {
+          "type": "string",
+          "default": "https://cloud.sandscale.dev",
+          "scope": "application",
+          "markdownDescription": "The Sandscale console, for the Open in the Console links."
+        },
+        "sandscale.mcpUrl": {
+          "type": "string",
+          "default": "https://mcp.sandscale.dev/mcp",
+          "scope": "application",
+          "markdownDescription": "The Sandscale MCP server your editor's AI is given."
+        },
+        "sandscale.region": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "us",
+            "eu"
+          ],
+          "enumDescriptions": [
+            "Your organization's home region",
+            "United States",
+            "Europe"
+          ],
+          "markdownDescription": "Region of new sandboxes. Lists show every region."
+        },
+        "sandscale.template": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Template of the sandboxes Run here in Sandscale starts (for example `builtin:python`). Empty: chosen from the file's language."
+        },
+        "sandscale.keepSandbox": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run here in Sandscale reuses one sandbox per folder instead of starting a new one each time. Sandboxes stop at their time limit either way."
+        },
+        "sandscale.refreshSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 15,
+          "markdownDescription": "How often the view and the status bar are refreshed while this window has focus."
+        },
+        "sandscale.desktopUrl": {
+          "type": "string",
+          "default": "https://desktop.sandscale.dev",
+          "markdownDescription": "The desktop's own address, where Open Desktop shows a workstation's desktop. It must be the address Sandscale gives your organization (https; http only for localhost).",
+          "scope": "application"
+        },
+        "sandscale.desktopBrowser": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "simple",
+            "external"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "The editor's own browser (Cursor's browser, the integrated browser of recent VS Code), else the Simple Browser",
+            "Always the Simple Browser panel",
+            "Always the system browser, through the console"
+          ],
+          "markdownDescription": "Where **Open Desktop** shows the desktop.",
+          "scope": "application"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"const fs=require('node:fs'); for (const p of ['dist','dist-test']) fs.rmSync(p,{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "test": "node test-build.mjs && node --test \"dist-test/*.test.cjs\"",
+    "package": "npm run clean && npm run typecheck && npm test && npm run build && node -e \"require('node:fs').mkdirSync('dist-package',{recursive:true})\" && vsce package --no-dependencies $VSCE_PACKAGE_FLAGS --out dist-package/sandscale.vsix && node scripts/check-package.mjs dist-package/sandscale.vsix",
+    "test:host": "node scripts/host-test.mjs",
+    "ovsx:dry-run": "node scripts/ovsx-dry-run.mjs dist-package/sandscale.vsix",
+    "test:desktop": "node scripts/desktop-embed-check.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@sandscale/sdk": "1.2.0",
+    "@types/vscode": "1.95.0",
+    "@types/ws": "8.18.1",
+    "@vscode/test-electron": "2.5.2",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "ovsx": "1.5.0",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

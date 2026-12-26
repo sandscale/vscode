@@ -1,0 +1,9 @@
+**
+!dist/extension.js
+!dist/sshproxy.js
+!media/icon.png
+!media/activity.svg
+!README.md
+!CHANGELOG.md
+!LICENSE
+!package.json

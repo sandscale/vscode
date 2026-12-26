@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "source_digest": "e2a0b6639f781163536b56242020dd9d93426c1eade465f0434de2b5b12204cb",
+  "targets": [
+    {
+      "id": "agents_md",
+      "name": "AGENTS.md (Codex, OpenCode, Amp and other agents that read it)",
+      "verified_against": "https://agents.md/ (lists Codex, Jules, goose, opencode, Amp and others) and https://github.com/agentsmd/agents.md/blob/d001185d792eb6402a58e4cbef1c228b309ec25d/README.md, read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": "AGENTS.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "section_marker": "sandscale",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments."
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode (rules: the AGENTS.md target)",
+      "verified_against": "https://github.com/sst/opencode/blob/c5c5665b3f2934305db71834c1d78933a5518acc/services/site/src/docs/content/instructions.mdx, mcp-servers.mdx and config.mdx (the source of https://opencode.ai/docs), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": "opencode.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcp.servers.sandscale",
+          "content": "{\n  \"type\": \"remote\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "zed",
+      "name": "Zed (rules: the AGENTS.md target)",
+      "verified_against": "https://zed.dev/docs/ai/instructions and https://zed.dev/docs/ai/mcp (context_servers, a remote server by url, OAuth when no Authorization header is set), read 2026-12-23",
+      "files": [
+        {
+          "scope": "user",
+          "path": ".config/zed/settings.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "context_servers.sandscale",
+          "content": "{\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "verified_against": "https://docs.grok.com/build/agents-window/rules and https://docs.grok.com/build/agents-window/mcp (where https://cursor.com/docs/context/rules and /mcp redirect), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".cursor/rules/sandscale.mdc",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "---\ndescription: When to move work to a Sandscale box, and the Sandscale MCP tools to do it with.\nalwaysApply: true\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "user",
+          "path": ".cursor/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf (Devin Desktop)",
+      "verified_against": "https://docs.devin.ai/desktop/devin-local/customizations (where https://docs.windsurf.com/windsurf/cascade/memories and /mcp redirect), https://docs.devin.ai/cli/extensibility/mcp/configuration and https://docs.devin.ai/desktop/cascade (Cascade is legacy), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".devin/rules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "---\ntrigger: always_on\ndescription: When to move work to a Sandscale box, and the Sandscale MCP tools to do it with.\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "user",
+          "path": ".config/devin/mcp_config.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"transport\": \"http\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "verified_against": "https://kiro.dev/docs/steering/ (page updated 2026-12-15) and https://kiro.dev/docs/mcp/configuration/ (page updated 2026-12-19), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".kiro/steering/sandscale.md",
+          "kind": "steering",
+          "merge": "replace_file",
+          "content": "---\ninclusion: always\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "user",
+          "path": ".kiro/settings/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "verified_against": "https://antigravity.google/docs/rules-workflows and https://antigravity.google/docs/mcp, read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".agents/rules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "---\ntrigger: always_on\ndescription: When to move work to a Sandscale box, and the Sandscale MCP tools to do it with.\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "user",
+          "path": ".gemini/config/mcp_config.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"serverUrl\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "verified_against": "https://github.com/cline/cline/blob/9989d14323e87ca176c90916100e9437751b9129/docs/customization/cline-rules.mdx and docs/mcp/mcp-overview.mdx (the source of https://docs.cline.bot), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".clinerules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "user",
+          "path": ".cline/data/settings/cline_mcp_settings.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"type\": \"streamableHttp\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "roo",
+      "name": "Roo Code",
+      "verified_against": "unverified: held: https://github.com/RooCodeInc/Roo-Code/blob/main/src/services/mcp/McpHub.ts (repository archived) builds StreamableHTTPClientTransport with requestInit headers only, no authProvider, and https://github.com/RooCodeInc/Roo-Code-Docs/blob/a676c4173ae60348095efaebfd1292a9617622c0/docs/features/mcp/using-mcp-in-roo.mdx names no OAuth, so the hosted server cannot sign in without a key in the file; the stdio server of the Sandscale CLI 1.5.0 (sandscale mcp) offers one tool per API action, not sandscale_capabilities, sandbox_run and the others the rule names; checked 2026-12-23",
+      "files": []
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "verified_against": "https://github.com/block/goose/blob/d7dcf763dfddd8e2fe123320fcee593c555406e6/documentation/docs/guides/context-engineering/using-goosehints.md and documentation/docs/getting-started/using-extensions.md (the source of https://block.github.io/goose), read 2026-12-21; the extension entry is YAML in ~/.config/goose/config.yaml, which this contract cannot merge: it is in agents/goose/config.yaml for copying by hand",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".goosehints",
+          "kind": "rules",
+          "merge": "markdown_section",
+          "section_marker": "sandscale",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments."
+        }
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot",
+      "verified_against": "https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/configure-custom-instructions/add-repository-instructions-in-your-ide and https://code.visualstudio.com/docs/agents/reference/mcp-configuration (Copilot user mcp-config.json), read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".github/copilot-instructions.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "section_marker": "sandscale",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments."
+        },
+        {
+          "scope": "user",
+          "path": ".copilot/mcp-config.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"type\": \"http\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "verified_against": "https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference and https://code.visualstudio.com/docs/agents/reference/mcp-configuration, read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".github/instructions/sandscale.instructions.md",
+          "kind": "instructions",
+          "merge": "replace_file",
+          "content": "---\nname: Sandscale\ndescription: When to move work to a Sandscale box, and the Sandscale MCP tools to do it with.\napplyTo: '**'\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "project",
+          "path": ".mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "mcpServers.sandscale",
+          "content": "{\n  \"type\": \"http\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    },
+    {
+      "id": "trae",
+      "name": "Trae",
+      "verified_against": "unverified: held: https://docs.trae.ai/ide/add-mcp-servers (read 2026-12-23) documents remote servers as mcpServers entries with url and optional headers (Authorization: Bearer) and no OAuth sign-in, so the hosted server would need a key in the file, which no target writes; rules (.trae/rules/*.md, https://docs.trae.ai/ide/rules) are documented, but a rule without the server is not written",
+      "files": []
+    },
+    {
+      "id": "vscodium",
+      "name": "VSCodium",
+      "verified_against": "https://github.com/VSCodium/vscodium/blob/822731d026fbdad499a488542b56c96c08e9e68d/docs/ext-github-copilot.md (chat is off until chat.disableAIFeatures is false) and https://code.visualstudio.com/docs/agents/reference/mcp-configuration (the editor's own servers format in .vscode/mcp.json) and https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference, read 2026-12-21",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".github/instructions/sandscale.instructions.md",
+          "kind": "instructions",
+          "merge": "replace_file",
+          "content": "---\nname: Sandscale\ndescription: When to move work to a Sandscale box, and the Sandscale MCP tools to do it with.\napplyTo: '**'\n---\n\n# Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, browser automation, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network, regions), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nBoxes have no network unless you ask: `allowlist` (the organization's hosts and package registries, every plan) or `full` (open web on ports 80 and 443, Pro and up, where offered). For hours left and what ran, read `sandscale_usage_get` and `sandbox_compute_activity_get`. Secrets never go through the chat: Vault gives a box its values by reference. This server runs boxes in `us1` only; `eu1` (Europe) is reached with the `sandscale` CLI (`--region eu1`), an SDK or the API, and has limits: boxes up to 4 vCPU, no object storage, no preview links, no desktop.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n\nTools of the `sandscale` MCP server you will use most:\n\n- `sandscale_capabilities`: the plan, box sizes, templates and network modes, once per session.\n- `sandbox_create`: start a box (`template_id`, `cpu_count`, `mem_mb`, `network`).\n- `sandbox_upload_folder` and `sandbox_upload_file`: send the project or a file to the box.\n- `sandbox_run`: run a command; call it again with its `run_id` while it is still running.\n- `sandbox_output`: part of a long output (`view: errors` for the failures).\n- `sandbox_download_file`: bring a result back.\n- `sandbox_stop`: stop every box you started when the work is done.\n- `sandscale_search`, then `sandscale_read` or `sandscale_call`: any other operation, such as `sandbox_instances_fork` for parallel experiments.\n"
+        },
+        {
+          "scope": "project",
+          "path": ".vscode/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "json_key": "servers.sandscale",
+          "content": "{\n  \"type\": \"http\",\n  \"url\": \"https://mcp.sandscale.dev/mcp\"\n}"
+        }
+      ]
+    }
+  ]
+}

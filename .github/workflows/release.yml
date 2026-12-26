@@ -1,0 +1,161 @@
+# Copyright 2026 Neural Inverse
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds, tests and packages the extension, and publishes it on a version tag (v0.4.0):
+#
+#   - the Visual Studio Marketplace, through Trusted Publishing (OIDC): no personal access token is
+#     stored anywhere. The Marketplace policy names this repository, this workflow file and the
+#     "release" environment; the publish job asks GitHub for an OIDC token and vsce exchanges it;
+#   - Open VSX (the registry Cursor, Windsurf, VSCodium, Kiro and Trae install from), only when the
+#     OVSX_PAT secret is set in the "release" environment; without it that step is skipped with a notice.
+#
+# The build job holds no credential. The publish job downloads only the package the build job made
+# and runs the publisher tools installed from .github/release-tools/package-lock.json with install
+# scripts off; no script of the extension runs while a credential or OIDC token is available.
+# A manual run (workflow_dispatch) builds and packages only unless dry_run is turned off.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and package only; publish nothing
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # "true" publishes the version as a Marketplace pre-release (users opt in); set it to "false" in the
+  # commit that promotes a version to a stable release.
+  PRE_RELEASE: "true"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: ubuntu-latest
+    outputs:
+      vsix: ${{ steps.package.outputs.vsix }}
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
+
+      # The tag is the release: v0.4.0 must be package.json's version 0.4.0.
+      - name: Check the tag matches package.json
+        if: github.event_name == 'push'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+            exit 1
+          fi
+
+      - name: Build, test and package
+        id: package
+        run: |
+          if [ "$PRE_RELEASE" = true ]; then export VSCE_PACKAGE_FLAGS=--pre-release; fi
+          npm run package
+          VERSION=$(node -p "require('./package.json').version")
+          cp dist-package/sandscale.vsix "dist-package/sandscale-${VERSION}.vsix"
+          echo "vsix=sandscale-${VERSION}.vsix" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      # The publish job installs these from the same lockfile; a pull request that changes them
+      # proves here, with no credential, that they install.
+      - name: Check the publisher tools install
+        working-directory: .github/release-tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node_modules/.bin/vsce --version
+          node_modules/.bin/ovsx --version
+          node_modules/.bin/vsce publish --help | grep -q -- --oidc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandscale-vsix-${{ github.sha }}
+          path: dist-package/sandscale-${{ steps.package.outputs.version }}.vsix
+          retention-days: 90
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+    permissions:
+      contents: read
+      id-token: write # lets vsce get a GitHub OIDC token for Marketplace Trusted Publishing
+    env:
+      VSIX: ${{ needs.build.outputs.vsix }}
+      TOOLS: .github/release-tools/node_modules/.bin
+      # Whether the Open VSX token is set: a boolean only.
+      HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: /.github/release-tools/
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sandscale-vsix-${{ github.sha }}
+          path: pkg
+
+      # vsce 4 needs Node 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # No credential in this step; every package comes from the committed lockfile.
+      - name: Install the publisher tools
+        working-directory: .github/release-tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check the package
+        run: |
+          case "$VSIX" in
+            sandscale-*.vsix) ;;
+            *) echo "unexpected package name"; exit 1 ;;
+          esac
+          test -s "pkg/$VSIX"
+
+      # Trusted Publishing: no token. Each OIDC token exchanges once, so this step is not retried.
+      - name: Publish to the Visual Studio Marketplace
+        run: |
+          FLAGS=""
+          if [ "$PRE_RELEASE" = true ]; then FLAGS="--pre-release"; fi
+          "$TOOLS/vsce" publish --oidc $FLAGS --packagePath "pkg/$VSIX"
+
+      - name: Publish to Open VSX
+        if: env.HAS_OVSX_PAT == 'true'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          FLAGS=""
+          if [ "$PRE_RELEASE" = true ]; then FLAGS="--pre-release"; fi
+          "$TOOLS/ovsx" publish $FLAGS "pkg/$VSIX"
+
+      - name: Open VSX skipped
+        if: env.HAS_OVSX_PAT != 'true'
+        run: echo "::notice::OVSX_PAT is not set in the release environment, Open VSX was skipped"

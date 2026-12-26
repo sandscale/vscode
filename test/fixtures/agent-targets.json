@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "source_digest": "fixture",
+  "targets": [
+    {
+      "id": "agents_md",
+      "name": "AGENTS.md (Codex, OpenCode, Amp and others)",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": "AGENTS.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".vscode/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"type\": \"http\", \"url\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "servers.sandscale"
+        },
+        {
+          "scope": "project",
+          "path": ".github/copilot-instructions.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    },
+    {
+      "id": "vscodium",
+      "name": "VSCodium",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".vscode/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"type\": \"http\", \"url\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "servers.sandscale"
+        },
+        {
+          "scope": "project",
+          "path": "AGENTS.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "user",
+          "path": ".cursor/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"url\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "mcpServers.sandscale"
+        },
+        {
+          "scope": "project",
+          "path": ".cursor/rules/sandscale.mdc",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "---\ndescription: When to run work in a Sandscale box\nalwaysApply: true\n---\n\n## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n"
+        }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "user",
+          "path": ".codeium/windsurf/mcp_config.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"serverUrl\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "mcpServers.sandscale"
+        },
+        {
+          "scope": "project",
+          "path": ".windsurf/rules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n"
+        }
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".kiro/settings/mcp.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"url\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "mcpServers.sandscale"
+        },
+        {
+          "scope": "project",
+          "path": ".kiro/steering/sandscale.md",
+          "kind": "steering",
+          "merge": "replace_file",
+          "content": "---\ninclusion: always\n---\n\n## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n"
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "verified_against": "unverified: fixture, Antigravity's MCP file location not read from its docs here",
+      "files": [
+        {
+          "scope": "user",
+          "path": ".gemini/antigravity/mcp_config.json",
+          "kind": "mcp_config",
+          "merge": "json_merge_key",
+          "content": "{\"serverUrl\": \"https://mcp.sandscale.dev/mcp\"}",
+          "json_key": "mcpServers.sandscale"
+        }
+      ]
+    },
+    {
+      "id": "trae",
+      "name": "Trae",
+      "verified_against": "unverified: fixture, Trae's rules location not read from its docs here",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".trae/rules/project_rules.md",
+          "kind": "rules",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".github/copilot-instructions.md",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".clinerules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n"
+        }
+      ]
+    },
+    {
+      "id": "roo",
+      "name": "Roo Code",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".roo/rules/sandscale.md",
+          "kind": "rules",
+          "merge": "replace_file",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n"
+        }
+      ]
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "verified_against": "fixture: shape only, the real file is src/connect/agent-targets.json",
+      "files": [
+        {
+          "scope": "project",
+          "path": ".goosehints",
+          "kind": "instructions",
+          "merge": "markdown_section",
+          "content": "## Sandscale\n\nSandscale gives you isolated cloud computers (microVM boxes) through its MCP server `sandscale`. Move work there when it is heavy or risky for this machine: full builds, whole test suites, dependency installs, Docker, untrusted or downloaded code, long jobs, many experiments in parallel. Quick reads and edits stay here.\n\nHow: `sandscale_capabilities` once (plan, sizes, templates, network), then `sandbox_create`, `sandbox_upload_folder`, `sandbox_run`, and `sandbox_stop` for every box you started. Find any other operation with `sandscale_search` and run it with `sandscale_read` or `sandscale_call`.\n\nThe server decides every limit and permission. A refusal says why and what to do next: pass it on to the person; never work around it.\n",
+          "section_marker": "sandscale"
+        }
+      ]
+    }
+  ]
+}
