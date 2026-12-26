@@ -10,6 +10,8 @@ import * as vscode from 'vscode';
 import { ApprovalPendingError, type CreateSandboxOptions, type Sandbox, type Sandscale, type VaultEnvRef } from '@sandscale/sdk';
 import { readSettings, type App } from '../app';
 import { errorLine, explain, personRequiredText, shortId } from '../model';
+import { startBox, startOptions, valuesOf } from '../defaults/apply';
+import type { ProjectDefaults } from '../defaults/read';
 import { git, listFolder, repoAddress, templateFor, type Candidate } from '../project';
 import { NotSignedInError } from '../session';
 import { OutputTerminal } from '../terminal';
@@ -28,6 +30,19 @@ export interface FolderBox {
   syncedAt: number;
   /** Started by Run in Sandscale with the idle time; one the person made keeps the lifetime they chose. */
   managed?: boolean;
+  /** The project's idle time and a hash of the project defaults it was started with. */
+  idleMinutes?: number;
+  defaults?: string;
+}
+
+/** The project's own settings for new sandboxes (src/defaults/ui.ts). */
+export interface ProjectHook {
+  /** What a new sandbox of the folder starts with; throws when the person has to decide first. */
+  forRun(client: Sandscale, folder: vscode.WorkspaceFolder, line: (text: string) => void): Promise<ProjectDefaults>;
+  /** A hash of what the folder's file says now. */
+  hash(folder: vscode.WorkspaceFolder): Promise<string>;
+  /** What a sandbox of the folder was started with, for the offer to save it. */
+  started(folder: vscode.WorkspaceFolder, boxId: string, values: ProjectDefaults): void;
 }
 
 /** Where a run's output goes: a terminal, a task's terminal or the Debug Console. */
@@ -128,6 +143,9 @@ export class Runner {
   /** Set by the forwarded ports: called when a run starts in a sandbox; what it answers, when it ended. */
   duringRun?: (box: FolderBox, spec: RunSpec, line: (text: string, failed?: boolean) => void) => () => void;
 
+  /** Set by the project defaults. */
+  project?: ProjectHook;
+
   constructor(private readonly app: App) {
     this.lifetimes = new Lifetimes((l) => app.log(l));
   }
@@ -157,7 +175,8 @@ export class Runner {
     return [...this.runs];
   }
 
-  private async idleSeconds(client: Sandscale): Promise<number> {
+  /** The person's setting, else what the project says, else the setting's default. */
+  private async idleSeconds(client: Sandscale, project?: number): Promise<number> {
     this.maxTtl ??= client.capabilities().then(
       (c) => c.limits?.maxTtlSeconds,
       () => {
@@ -165,7 +184,7 @@ export class Runner {
         return undefined;
       },
     );
-    const wanted = readSettings().idleMinutes * 60;
+    const wanted = (idleIsSet() ? readSettings().idleMinutes : (project ?? readSettings().idleMinutes)) * 60;
     const max = await this.maxTtl;
     return max && max > 0 ? Math.min(wanted, max) : wanted;
   }
@@ -199,24 +218,36 @@ export class Runner {
     if (record.status === 'paused') await client.sandboxes.resume(kept.id, region);
     else if (record.status !== 'running') throw Object.assign(new Error('The sandbox ended.'), { code: 'instance_not_active' });
     out.line(dim(`In ${boxLine(record)}`));
+    if (kept.defaults !== undefined && this.project && (await this.project.hash(folder)) !== kept.defaults) {
+      out.line(dim('The project defaults changed since this sandbox started; the next new one uses them.'));
+    }
     if (spec.upload !== false) await this.send(client, folder, key, kept, out, cancelled);
     return { box: kept, record };
   }
 
   private async fresh(client: Sandscale, folder: vscode.WorkspaceFolder, key: string, languageId: string | undefined, out: Lines, spec: Partial<RunSpec>, cancelled: () => boolean): Promise<{ box: FolderBox; record: Sandbox }> {
     const settings = readSettings();
-    const template = spec.template || templateFor(languageId, settings.template);
+    const project = (await this.project?.forRun(client, folder, (l) => out.line(dim(printable(l))))) ?? {};
+    const defaults = await this.project?.hash(folder);
+    const template = spec.template || templateFor(languageId, settings.template || (project.template ?? ''));
+    const own = new Set((spec.vault ?? []).map((r) => r.name));
+    const vault = [...(spec.vault ?? []), ...(project.vault ?? []).filter((r) => !own.has(r.name))];
     out.line(dim(`Starting a ${template.replace(/^builtin:/, '')} sandbox...`));
-    const record = await client.sandboxes.create({
+    if (cancelled()) throw new Cancelled();
+    const options: CreateSandboxOptions = {
+      ...startOptions(project),
       template,
-      timeoutSeconds: await this.idleSeconds(client),
-      ...(spec.vault?.length ? { vaultEnv: spec.vault } : {}),
+      timeoutSeconds: await this.idleSeconds(client, project.idleMinutes),
+      ...(vault.length ? { vaultEnv: vault } : {}),
       ...(settings.region ? { region: settings.region } : {}),
       metadata: { started_from: 'vscode', folder: folder.name.slice(0, 60) },
-    });
-    const box: FolderBox = { id: record.id, workdir: '/workspace', syncedAt: 0, managed: true, ...(record.region ? { region: record.region } : {}) };
+    };
+    const record = await startBox(client, options);
+    const box: FolderBox = { id: record.id, workdir: '/workspace', syncedAt: 0, managed: true, ...(project.idleMinutes ? { idleMinutes: project.idleMinutes } : {}), ...(defaults !== undefined ? { defaults } : {}), ...(record.region ? { region: record.region } : {}) };
     // Known from here on, so a stopped first run does not leave a sandbox nobody remembers.
     if (settings.keepSandbox) await this.state.update(key, box);
+    // A task with a sandbox of its own says there what it needs.
+    if (!spec.template && !own.size) this.project?.started(folder, box.id, { ...valuesOf(options), ...(idleIsSet() ? { idleMinutes: settings.idleMinutes } : {}) });
     out.line(dim(`In ${boxLine(record)}`));
     if (spec.upload !== false) await this.first(client, folder, key, box, out, cancelled);
     this.app.tree.refresh();
@@ -304,7 +335,8 @@ export class Runner {
   async newFromFolder(folder: vscode.WorkspaceFolder, options: CreateSandboxOptions, out: Lines): Promise<FolderBox> {
     const client = this.app.requireClient();
     const key = this.key(folder);
-    const record = await client.sandboxes.create({ ...options, metadata: { ...options.metadata, started_from: 'vscode', folder: folder.name.slice(0, 60) } });
+    const record = await startBox(client, { ...options, metadata: { ...options.metadata, started_from: 'vscode', folder: folder.name.slice(0, 60) } });
+    this.project?.started(folder, record.id, valuesOf(options));
     const box: FolderBox = { id: record.id, workdir: '/workspace', syncedAt: 0, ...(record.region ? { region: record.region } : {}) };
     out.line(`Sandbox ${record.id} is ${record.status}.`);
     return this.locked(key, async () => {
@@ -398,7 +430,7 @@ export class Runner {
       if (cancelled()) return outcome(STOPPED, { stopped: true });
       const { box, record } = ready;
       const region = box.region ? { region: box.region } : {};
-      const idle = await this.idleSeconds(client);
+      const idle = await this.idleSeconds(client, box.idleMinutes);
       const end = await this.lifetimes.hold(client, box, RUN_TIMEOUT_SECONDS + idle, endOf(record));
       if (end !== undefined && end - Date.now() < RUN_TIMEOUT_SECONDS * 1000 && end - Date.now() < idle * 1000) {
         sink.line(dim(`This sandbox ends in ${Math.max(1, Math.round((end - Date.now()) / 60_000))} min (the longest it may run); the next run after that starts a new one.`));
@@ -529,6 +561,12 @@ export class Runner {
     t.show(true);
     return term;
   }
+}
+
+/** Whether the person chose sandscale.idleMinutes; its default gives way to the project's value. */
+function idleIsSet(): boolean {
+  const s = vscode.workspace.getConfiguration('sandscale').inspect?.('idleMinutes');
+  return !!s && [s.globalValue, s.workspaceValue, s.workspaceFolderValue].some((v) => v !== undefined);
 }
 
 function notices(raw: Record<string, unknown>): string[] {

@@ -28,8 +28,8 @@ Everything the view lists, you can act on, wherever your plan and organization a
 - **Forwarded ports**: a sandbox's server at `localhost` here (see below).
 - **Ports and previews**: make, copy, open and revoke preview links; close a port.
 - **Processes**: list, follow the output, stop.
-- **Workspaces**: create, edit, start, stop, delete; open in a new window over Remote SSH (the
-  extension offers to install Remote SSH) or **Open Terminal in Workspace** here.
+- **Workspaces**: create, edit, start, stop, delete; open in a new window over Remote SSH (see below)
+  or **Open Terminal in Workspace** here.
 - **Workstations**: create, wake, sleep, delete, and **Open Desktop** in your editor's own browser.
 - **Build host leases**: start a lease, run a command on the host and read its output, release.
 - **Snapshots**: start a new sandbox from one, make a template of one, delete.
@@ -114,6 +114,41 @@ A project with its own way to run tests sets `sandscale.tests.command`, for exam
 `uv run pytest {tests}`, `pnpm exec vitest run {tests}` or `go test -race {tests}`. Debugging a test stays
 on this computer.
 
+## Project defaults
+
+A project can say once how its sandboxes start, under `customizations.sandscale` of its `devcontainer.json`
+(`.devcontainer/devcontainer.json`, `.devcontainer.json` or `.devcontainer/<folder>/devcontainer.json`, the
+first found). It is never needed; without it everything works as described above.
+
+```jsonc
+{
+  "image": "mcr.microsoft.com/devcontainers/base:debian",
+  "customizations": {
+    "sandscale": {
+      "template": "builtin:node",
+      "size": { "vcpus": 4, "memoryMb": 8192, "diskGb": 20 },
+      "network": "allowlist",             // none, allowlist, open_web, or a preset such as npm
+      "ports": [3000],                    // reached at localhost while a run goes on
+      "idleMinutes": 60,                  // 5 to 1440
+      "env": { "NODE_ENV": "test" },      // plain values only
+      "vault": { "DB_URL": "secret/app#url" }  // references, never values
+    }
+  }
+}
+```
+
+- Every key is optional. Your settings (`sandscale.template`, `sandscale.idleMinutes`), a task's own values and
+  what you choose in **New Sandbox** win; **New Sandbox** marks each value "from devcontainer.json".
+- Nothing else in the file is used: no command, feature, mount or variable of it is run or sent. A value that
+  does not fit is left out with one line in the terminal, and Sandscale checks every start again.
+- A `network` wider than `allowlist`, and `vault`, are used only after you said so: the run stops with one line,
+  you choose with **Use Project Network Setting**, and are asked again only when the value changes.
+- **Save Project Defaults...**, also **Save these as project defaults** under the folder's sandbox in the view,
+  takes what your last sandbox used. You see the change in a diff, and it is written only when you pick
+  **Write to devcontainer.json**. Comments and everything else in the file stay. Without a
+  `devcontainer.json` the settings are copied for you instead: a file without an image does not open in Dev
+  Containers. **Show Project Defaults** opens the block.
+
 ## Sandbox ports on localhost
 
 A server that listens in a sandbox can be reached at `http://localhost:<port>` on this computer, by you
@@ -137,6 +172,32 @@ shows `3000 -> localhost:3001`). It listens on 127.0.0.1 only. In a remote windo
 Dev Containers) that is the remote computer, and Open in Browser goes through the editor's own
 forwarding. Ports close when you stop them, when the sandbox ends and when the window closes; one with a
 preview link stays shared until its time is up. Without a connection the view says "paused, reconnecting".
+
+## Open in VS Code
+
+Run in Sandscale is the way to use Sandscale from day to day: you edit here, and only the heavy work runs
+there. When you want the whole editor in the cloud instead, run **Sandscale: Open in VS Code...** and pick one
+of your workspaces or running sandboxes. It opens in a new window over Remote SSH (the list is titled with
+your editor's name in Cursor, Windsurf and others). A stopped workspace starts first, after one question.
+
+- **Files you edit in that window live in the cloud, not on this computer.** Commit and push there, or
+  download them from **Files** in the view. A sandbox is deleted with its files when its time is up, and the
+  time is in the list: give it more with **Change lifetime**, or use a workspace for work that lasts.
+- **Remote SSH** is an extension of your editor's; if none is installed, picking something offers it. The
+  first time it opens a host it may ask for the platform (Linux), and it downloads your editor's server
+  there. A sandbox must be allowed to reach that download: for VS Code, `update.code.visualstudio.com` and
+  `vscode.download.prss.microsoft.com`. A sandbox without network access cannot be opened this way unless
+  the server is already in its template.
+- **No keys to manage.** The extension makes a key per workspace or sandbox, which never leaves this
+  computer, and gets a certificate that lasts minutes each time you connect. The host's key is pinned. No
+  Sandscale token is written to disk: SSH goes through the window you opened it from, so keep that window
+  open.
+- **What is written.** After asking once, one block between Sandscale marker lines in `~/.ssh/config` (a
+  copy of the file is saved next to it first); nothing else in the file changes. The keys,
+  certificates and pinned host keys are in the extension's own storage. A sandbox's entry and key go again when you open another sandbox after a day
+  without use. To remove everything, delete the block and the `ssh` folder of the extension's storage.
+
+Your organization decides whether SSH into sandboxes is allowed, and for whom.
 
 ## Status bar
 

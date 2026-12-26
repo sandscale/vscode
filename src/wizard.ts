@@ -21,6 +21,8 @@ export interface BoxAnswers {
   env: Record<string, string>;
   vaultEnv: VaultEnvRef[];
   region?: string;
+  /** The person asked to save these as the project's defaults too. */
+  saveDefaults?: boolean;
 }
 
 /** The request a set of answers makes. Zero or empty answers are left out so the server's defaults apply. */
@@ -29,7 +31,8 @@ export function boxOptions(a: BoxAnswers): CreateSandboxOptions {
   if (a.cpu > 0) o.cpuCount = a.cpu;
   if (a.memMb > 0) o.memoryMb = a.memMb;
   if (a.diskMb && a.diskMb > 0) o.diskMb = a.diskMb;
-  if (a.network && a.network !== 'none') o.network = a.network;
+  // Also `none`: left out, the person's own default applies, which may be wider.
+  if (a.network) o.network = a.network;
   if (a.timeoutSeconds > 0) o.timeoutSeconds = a.timeoutSeconds;
   if (a.name) o.name = a.name;
   if (Object.keys(a.env).length) o.env = a.env;

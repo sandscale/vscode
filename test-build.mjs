@@ -5,7 +5,7 @@
 
 import { build } from 'esbuild';
 import { readdirSync, rmSync } from 'node:fs';
-import { agentTargets } from './esbuild.mjs';
+import { agentTargets, alias } from './esbuild.mjs';
 
 rmSync('dist-test', { recursive: true, force: true });
 const tests = readdirSync('test').filter((f) => f.endsWith('.test.ts'));
@@ -14,7 +14,7 @@ await build({
   bundle: true,
   outdir: 'dist-test',
   outExtension: { '.js': '.cjs' },
-  alias: { vscode: './test/fake-vscode.ts' },
+  alias: { ...alias, vscode: './test/fake-vscode.ts' },
   // Tests run against the fixture; test/connect.test.ts also checks the vendored generated file.
   define: agentTargets('fixture').define,
   format: 'cjs',

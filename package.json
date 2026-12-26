@@ -352,6 +352,12 @@
         "icon": "$(remote)"
       },
       {
+        "command": "sandscale.openInEditor",
+        "title": "Open in VS Code...",
+        "category": "Sandscale",
+        "icon": "$(remote)"
+      },
+      {
         "command": "sandscale.renewLease",
         "title": "Add time",
         "category": "Sandscale",
@@ -395,6 +401,21 @@
       {
         "command": "sandscale.showFolderBox",
         "title": "Show this folder's sandbox",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.saveProjectDefaults",
+        "title": "Save project defaults...",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.showProjectDefaults",
+        "title": "Show project defaults",
+        "category": "Sandscale"
+      },
+      {
+        "command": "sandscale.useProjectNetwork",
+        "title": "Use project network setting",
         "category": "Sandscale"
       },
       {
@@ -918,6 +939,11 @@
           "group": "1_open@1"
         },
         {
+          "command": "sandscale.openRemote",
+          "when": "view == sandscale.resources && viewItem =~ /\\bremotebox\\b/",
+          "group": "1_open@9"
+        },
+        {
           "command": "sandscale.workspaceTerminal",
           "when": "view == sandscale.resources && viewItem =~ /\\bwsterminal\\b/",
           "group": "inline"
@@ -1148,6 +1174,18 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "sandscale.saveProjectDefaults",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.showProjectDefaults",
+          "when": "workspaceFolderCount > 0"
+        },
+        {
+          "command": "sandscale.useProjectNetwork",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
         {
           "command": "sandscale.signIn",
           "when": "!sandscale.signedIn"
@@ -1580,6 +1618,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "jsonc-parser": "3.3.1",
     "ws": "8.23.4"
   }
 }

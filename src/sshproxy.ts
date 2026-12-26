@@ -16,12 +16,12 @@ function fail(message: string): never {
 }
 
 const [, , brokerFile, kind, id, region] = process.argv;
-if (!brokerFile || !kind || !id) fail('usage: sshproxy <broker file> <workspace|lease> <id> [region]');
+if (!brokerFile || !kind || !id) fail('usage: sshproxy <broker file> <workspace|lease|sandbox> <id> [region]');
 let broker: { port?: number; secret?: string };
 try {
   broker = JSON.parse(readFileSync(brokerFile, 'utf8')) as { port?: number; secret?: string };
 } catch {
-  fail('open the Sandscale view in your editor first: the connection goes through the editor while it is open');
+  fail('the editor window this host was opened from is closed; open the host again from Sandscale in your editor');
 }
 if (typeof broker.port !== 'number' || typeof broker.secret !== 'string') fail('the relay file is not valid; reopen the editor window');
 

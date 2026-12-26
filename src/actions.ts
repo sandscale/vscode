@@ -17,6 +17,9 @@ import { confirm, guarded, nodeName, region } from './commands';
 import { fileUri, validName } from './fs';
 import { runSteps, stepInput, stepPick, type Step } from './steps';
 import { hoursText } from './status';
+import { describe, FROM, marked, startBox, valuesOf } from './defaults/apply';
+import type { ProjectDefaults } from './defaults/read';
+import type { ProjectSettings } from './defaults/ui';
 import { bytes, errorLine, type Node } from './model';
 import { denied, MAX_FILE_BYTES, templateFor } from './project';
 import { Runner } from './run';
@@ -96,7 +99,7 @@ function childUri(box: Sandbox, dir: string, name: string): vscode.Uri {
   return fileUri(box.id, `${dir.replace(/\/$/, '')}/${name}`, box.region);
 }
 
-async function pollUntil<T>(fn: () => Promise<T>, done: (v: T) => boolean, opts: { intervalMs?: number; timeoutMs?: number; token?: vscode.CancellationToken } = {}): Promise<T> {
+export async function pollUntil<T>(fn: () => Promise<T>, done: (v: T) => boolean, opts: { intervalMs?: number; timeoutMs?: number; token?: vscode.CancellationToken } = {}): Promise<T> {
   const interval = opts.intervalMs ?? 2000;
   const end = Date.now() + (opts.timeoutMs ?? 120_000);
   for (;;) {
@@ -106,7 +109,7 @@ async function pollUntil<T>(fn: () => Promise<T>, done: (v: T) => boolean, opts:
   }
 }
 
-export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
+export function registerActions(app: App, runner: Runner, project?: ProjectSettings): vscode.Disposable[] {
   const reg = (id: string, fn: Fn) => vscode.commands.registerCommand(id, guarded(app, fn));
   const done = (text: string) => {
     void vscode.window.setStatusBarMessage(`Sandscale: ${text}`, 4000);
@@ -151,13 +154,15 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
 
   /**
    * The Advanced path: every option the server offers now, one question a step with Back, a step
-   * counter and a check as you type. `quick` asks only for the size (used for a folder).
+   * counter and a check as you type. `quick` asks only for the size (used for a folder). What the
+   * project's file says is where each question starts, and holds for what is not asked.
    */
-  async function askBox(client: Sandscale, opts: { quick?: boolean; template?: string; lo?: LaunchOptions } = {}): Promise<BoxAnswers | undefined> {
+  async function askBox(client: Sandscale, opts: { quick?: boolean; template?: string; lo?: LaunchOptions; defaults?: ProjectDefaults; canSave?: boolean } = {}): Promise<BoxAnswers | undefined> {
     const lo = opts.lo ?? ((await client.api.sandbox.launchOptions({})) as LaunchOptions);
     if (!lo.can_start) throw new Error(lo.refusal?.message || lo.refusal?.code || 'Sandscale cannot start a sandbox now.');
     const last = app.context.globalState.get<LastBox>(LAST_BOX);
-    const a: BoxAnswers = { template: opts.template ?? '', cpu: 0, memMb: 0, network: '', timeoutSeconds: 0, env: {}, vaultEnv: [] };
+    const d = opts.defaults ?? {};
+    const a = { ...answersFrom(d, lo), template: opts.template ?? '' };
     const title = 'New sandbox';
     const pick = <T,>(t: string, items: Choice<T>[], active: T | undefined, apply: (v: T) => void, placeholder?: string): Step => async (n, total) => {
       const r = await stepPick({ title: `${title}: ${t}`, step: n, total, items, ...(active !== undefined ? { active } : {}), canBack: n > 1, ...(placeholder ? { placeholder } : {}) });
@@ -168,19 +173,21 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
     };
     const steps: Step[] = [];
     if (!a.template) {
-      steps.push(pick('template', templateChoices(lo.templates), last?.template, (v) => (a.template = v), 'Choose what the sandbox starts from'));
+      steps.push(pick('template', marked(templateChoices(lo.templates), d.template, d.template ?? ''), (readSettings().template || d.template) ?? last?.template, (v) => (a.template = v), 'Choose what the sandbox starts from'));
     }
-    steps.push(pick('vCPUs', cpuChoices(lo.size), last?.cpu ?? lo.size.default_cpu, (v) => (a.cpu = v), lo.size.note ?? 'How many vCPUs it has'));
-    steps.push(pick('memory', memChoices(lo.size), last?.memMb ?? lo.size.default_mem_mb, (v) => (a.memMb = v), lo.size.plan_name ? `Your plan: ${lo.size.plan_name}` : 'How much memory it has'));
+    steps.push(pick('vCPUs', marked(cpuChoices(lo.size), d.size?.vcpus, `${d.size?.vcpus} vCPU`), d.size?.vcpus ?? last?.cpu ?? lo.size.default_cpu, (v) => (a.cpu = v), lo.size.note ?? 'How many vCPUs it has'));
+    steps.push(pick('memory', marked(memChoices(lo.size), d.size?.memoryMb, `${d.size?.memoryMb} MB`), d.size?.memoryMb ?? last?.memMb ?? lo.size.default_mem_mb, (v) => (a.memMb = v), lo.size.plan_name ? `Your plan: ${lo.size.plan_name}` : 'How much memory it has'));
     if (!opts.quick) {
-      const disks = diskChoices(lo.size);
-      if (disks.length) steps.push(pick('disk', disks, lo.size.included_disk_mb, (v) => (a.diskMb = v), lo.size.disk_note ?? 'The disk of /workspace'));
-      const nets = networkChoices(lo.network);
-      if (nets.length) steps.push(pick('network', nets, lo.network.default, (v) => (a.network = v), 'The default is the safest'));
-      const ttls = ttlChoices(lo.ttl);
+      const disk = d.size?.diskGb && d.size.diskGb * 1024;
+      const disks = marked(diskChoices(lo.size), disk || undefined, `${d.size?.diskGb} GB`);
+      if (disks.length) steps.push(pick('disk', disks, disk || lo.size.included_disk_mb, (v) => (a.diskMb = v), lo.size.disk_note ?? 'The disk of /workspace'));
+      const nets = marked(networkChoices(lo.network), d.network, `${d.network}`);
+      if (nets.length) steps.push(pick('network', nets, d.network ?? lo.network.default, (v) => (a.network = v), 'The default is the safest'));
+      const ttls = marked(ttlChoices(lo.ttl), a.timeoutSeconds || undefined, `${d.idleMinutes} minutes`);
+      const life = a.timeoutSeconds || undefined;
       if (ttls.length) {
         steps.push(async (n, total) => {
-          const r = await stepPick({ title: `${title}: how long it lives`, step: n, total, items: [...ttls, { label: 'Another number of minutes...', value: -1, available: true }], canBack: true });
+          const r = await stepPick({ title: `${title}: how long it lives`, step: n, total, items: [...ttls, { label: 'Another number of minutes...', value: -1, available: true }], ...(life ? { active: life } : {}), canBack: true });
           if (r === 'back') return 'back';
           if (!r) return 'cancel';
           if (r.value !== -1) {
@@ -219,7 +226,8 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
       steps.push(async (n, total) => {
         for (;;) {
           const summary = [a.template, a.cpu ? `${a.cpu} vCPU` : '', a.memMb ? `${a.memMb >= 1024 ? a.memMb / 1024 : a.memMb} ${a.memMb >= 1024 ? 'GB' : 'MB'}` : '', a.network && a.network !== 'none' ? `network ${a.network}` : ''].filter(Boolean).join(' · ');
-          const r = await stepPick<'go' | 'env' | 'vault'>({
+          const more = (n2: number, theirs: number) => `${n2} set${theirs ? `, ${theirs} ${FROM}` : ''}`;
+          const r = await stepPick<'go' | 'env' | 'vault' | 'save'>({
             title: `${title}: review`,
             step: n,
             total,
@@ -227,14 +235,17 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
             placeholder: 'Create it now, or add environment variables or a Vault secret first',
             items: [
               { label: '$(check) Create the sandbox', description: summary, value: 'go', available: true },
-              { label: '$(add) Add an environment variable', description: `${Object.keys(a.env).length} set`, value: 'env', available: true },
-              { label: '$(key) Give it a Vault secret', description: `${a.vaultEnv.length} set`, value: 'vault', available: true },
+              { label: '$(add) Add an environment variable', description: more(Object.keys(a.env).length, Object.keys(d.env ?? {}).length), value: 'env', available: true },
+              { label: '$(key) Give it a Vault secret', description: more(a.vaultEnv.length, d.vault?.length ?? 0), value: 'vault', available: true },
+              ...(opts.canSave ? [{ label: `$(${a.saveDefaults ? 'pass-filled' : 'circle-large-outline'}) Also save as project defaults`, description: a.saveDefaults ? 'on: you see the change before it is written' : 'off', value: 'save' as const, available: true }] : []),
             ],
           });
           if (r === 'back') return 'back';
           if (!r) return 'cancel';
           if (r.value === 'go') return 'next';
-          if (r.value === 'env') {
+          if (r.value === 'save') {
+            a.saveDefaults = !a.saveDefaults;
+          } else if (r.value === 'env') {
             const line = await stepInput({
               title: `${title}: environment variable`,
               prompt: 'NAME=value. Use a Vault secret for anything private.',
@@ -262,6 +273,12 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
   /** The remembered choices of the last sandbox, used as the starting point of the next one. */
   const remember = (a: BoxAnswers) => void app.context.globalState.update(LAST_BOX, { template: a.template, cpu: a.cpu, memMb: a.memMb } satisfies LastBox);
 
+  /** The project's values as answers; what the file does not say is left to the server. */
+  function answersFrom(d: ProjectDefaults, lo: LaunchOptions): BoxAnswers {
+    const life = Math.min((d.idleMinutes ?? 0) * 60, lo.ttl?.max_seconds ?? Infinity);
+    return { template: templateFor(undefined, readSettings().template || (d.template ?? '')), cpu: d.size?.vcpus ?? 0, memMb: d.size?.memoryMb ?? 0, diskMb: (d.size?.diskGb ?? 0) * 1024, network: d.network ?? '', timeoutSeconds: life, env: { ...d.env }, vaultEnv: [...(d.vault ?? [])] };
+  }
+
   /** A short success message with the one thing to do next. */
   const toast = (text: string, action?: { label: string; run: () => Thenable<unknown> | void }) => {
     app.refreshAll();
@@ -278,25 +295,35 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
       const client = app.requireClient();
       const [lo, caps] = await Promise.all([client.api.sandbox.launchOptions({}) as Promise<LaunchOptions>, client.capabilities().catch(() => undefined)]);
       if (!lo.can_start) throw new Error(lo.refusal?.message || lo.refusal?.code || 'Sandscale cannot start a sandbox now.');
+      const folder = vscode.workspace.isTrusted ? project?.folder() : undefined;
+      const d = await project?.forFlow(client, folder, lo);
+      if (project && !d) return;
+      const { ports: _, ...start } = d ?? {};
+      const { template: _t, ...rest } = start;
+      const theirs = Object.keys(start).length ? answersFrom(start, lo) : undefined;
       const last = app.context.globalState.get<LastBox>(LAST_BOX);
       const templates = templateChoices(lo.templates);
       const first = last && templates.find((t) => t.value === last.template && t.available);
       const left = caps?.usage?.available && caps.usage.vcpuHoursIncluded !== 'unlimited' ? ` ${hoursText(caps.usage.vcpuHoursRemaining ?? 0)} vCPU-hours left this period.` : '';
       const advanced = { label: '$(settings-gear) Advanced options...', description: 'Size, disk, network, lifetime, name, variables, secrets', value: '__advanced__', available: true } as Choice<string>;
       const items: Choice<string>[] = [
+        ...(theirs ? [{ label: `$(repo) ${theirs.template.replace(/^builtin:/, '')}`, description: [FROM, describe(rest)].filter(Boolean).join(', '), value: '__project__', available: true }] : []),
         ...(first ? [{ ...first, label: `$(history) ${first.value.replace(/^builtin:/, '')}`, description: `last used${last?.cpu ? `, ${last.cpu} vCPU` : ''}` }] : []),
         ...templates.filter((t) => !first || t.value !== first.value).map((t) => ({ ...t, label: `$(vm) ${t.value.replace(/^builtin:/, '')}` })),
         advanced,
       ];
-      const r = await stepPick({ title: 'New sandbox', placeholder: `Pick what to start from. It uses your last size.${left}`, items, ...(first ? { active: first.value } : {}) });
+      const r = await stepPick({ title: 'New sandbox', placeholder: `Pick what to start from. ${theirs ? 'The first is what this project says.' : 'It uses your last size.'}${left}`, items, ...(theirs ? { active: '__project__' } : first ? { active: first.value } : {}) });
       if (!r || r === 'back') return;
       let answers: BoxAnswers | undefined;
-      if (r.value === '__advanced__') answers = await askBox(client, { lo });
+      if (r.value === '__advanced__') answers = await askBox(client, { lo, ...(d ? { defaults: d } : {}), canSave: folder !== undefined });
+      else if (r.value === '__project__') answers = theirs;
       else answers = { template: r.value, cpu: last && last.template === r.value ? last.cpu : 0, memMb: last && last.template === r.value ? last.memMb : 0, network: '', timeoutSeconds: 0, env: {}, vaultEnv: [] };
       if (!answers) return;
       remember(answers);
-      const box = await progress(`Starting a ${answers.template.replace(/^builtin:/, '')} sandbox`, () => client.sandboxes.create(boxOptions(answers)));
+      const box = await progress(`Starting a ${answers.template.replace(/^builtin:/, '')} sandbox`, () => startBox(client, boxOptions(answers)));
+      if (folder) project?.started(folder, box.id, valuesOf(boxOptions(answers)));
       toast(`Your sandbox is ${box.status === 'running' ? 'ready' : box.status}.`, { label: 'Open terminal', run: () => vscode.commands.executeCommand('sandscale.openTerminal', { kind: 'sandbox', box }) });
+      if (folder && answers.saveDefaults) await project?.saveUsed(folder);
     }),
 
     reg('sandscale.createSandboxFromFolder', async (arg?: vscode.Uri) => {
@@ -305,8 +332,10 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
       const folder = (arg instanceof vscode.Uri ? vscode.workspace.getWorkspaceFolder(arg) : undefined) ?? (await chooseFolder());
       if (!folder) return;
       const lo = (await client.api.sandbox.launchOptions({})) as LaunchOptions;
-      const guess = templateFor(undefined, '');
-      const a = await askBox(client, { quick: true, ...(lo.templates.some((t) => t.id === guess && t.startable) ? { template: guess } : {}) });
+      const defaults = await project?.forFlow(client, folder, lo);
+      if (project && !defaults) return;
+      const guess = templateFor(undefined, readSettings().template || (defaults?.template ?? ''));
+      const a = await askBox(client, { quick: true, lo, ...(defaults ? { defaults } : {}), ...(lo.templates.some((t) => t.id === guess && t.startable) ? { template: guess } : {}) });
       if (!a) return;
       const box = await progress(`Sending ${folder.name} to a new sandbox`, () => runner.newFromFolder(folder, boxOptions(a), sink(app)));
       toast(`${folder.name} is in your new sandbox.`, { label: 'Open terminal', run: async () => vscode.commands.executeCommand('sandscale.openTerminal', { kind: 'sandbox', box: await client.sandboxes.get(box.id, box.region ? { region: box.region } : {}) }) });

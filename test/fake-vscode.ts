@@ -86,9 +86,9 @@ export class Position {
 export class Range {
   readonly start: Position;
   readonly end: Position;
-  constructor(a: number, b: number, c: number, d: number) {
-    this.start = new Position(a, b);
-    this.end = new Position(c, d);
+  constructor(a: number | Position, b: number | Position, c = 0, d = 0) {
+    this.start = typeof a === 'number' ? new Position(a, b as number) : a;
+    this.end = typeof b === 'number' ? new Position(c, d) : b;
   }
 }
 
@@ -240,6 +240,7 @@ export const env = {} as any;
 
 export const tasks = {} as any;
 export const debug = {} as any;
+export const extensions = {} as any;
 
 export class ShellExecution {
   commandLine?: string;

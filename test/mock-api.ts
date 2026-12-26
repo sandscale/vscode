@@ -118,16 +118,60 @@ export class MockSandscale {
     this.server.on('upgrade', (req, socket, head) => {
       if (/\/ports\/[^/]+\/connect$/.test(new URL(req.url ?? '/', 'http://x').pathname)) return;
       const auth = String(req.headers.authorization ?? '');
-      const ok = /^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/ssh$/.test(new URL(req.url ?? '/', 'http://x').pathname);
+      const at = new URL(req.url ?? '/', 'http://x').pathname;
+      const box = /^\/api\/v1\/sandbox\/instances\/([^/]+)\/ssh\/connect$/.exec(at)?.[1];
+      const ok = box ? !this.sshRefusal(box) && req.headers['sec-websocket-protocol'] === 'keystone-ssh.v1' : /^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/ssh$/.test(at);
       if (!ok || !auth.startsWith('Bearer ') || !this.accessTokens.has(auth.slice(7))) {
         socket.end('HTTP/1.1 403 Forbidden\r\ncontent-type: application/json\r\n\r\n{"error":{"code":"not_authorized","message":"only the workspace owner may open SSH"}}');
         return;
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
         this.sshOpened++;
+        if (this.ssh) return void this.ssh.serve(ws);
         ws.on('message', (d) => ws.send(d, { binary: true }));
       });
     });
+  }
+
+  /** A real sshd behind the SSH relays (test/real-ssh.ts); without one they echo. */
+  ssh?: { user: string; hostKey: string; sign: (publicKey: string, keyId: string) => string; serve: (ws: import('ws').WebSocket) => void };
+  /** The organization's sandbox SSH policy, and sandboxes another person started. */
+  sshPolicy = { enabled: true };
+  notMine = new Set<string>();
+  /** How often a started workspace still reads as starting. */
+  startReads = 1;
+
+  private sshRefusal(box: string): { status: number; code: string; message: string } | undefined {
+    if (!this.sshPolicy.enabled) return { status: 403, code: 'ssh_disabled', message: "the organization's sandbox policy turns SSH off" };
+    if (this.notMine.has(box)) return { status: 403, code: 'policy_denied', message: "the organization's sandbox policy lets only the person who started the sandbox use SSH" };
+    const b = this.sandboxes.find((x) => x.id === box);
+    if (!b) return { status: 404, code: 'not_found', message: 'no such sandbox' };
+    if (b.status !== 'running') return { status: 409, code: 'instance_not_running', message: 'the sandbox is not running' };
+    return undefined;
+  }
+
+  /** The SSH routes of a sandbox, in the shapes the service answers (seen 2026-12-26). */
+  private sandboxSsh(id: string, m: string, rest: string, body: Buffer, res: ServerResponse): boolean {
+    if (!(rest === '/ssh' && m === 'GET') && !(rest === '/ssh/certificate' && m === 'POST')) return false;
+    const no = this.sshRefusal(id);
+    if (no) return this.json(res, no.status, { error: { code: no.code, message: no.message } }), true;
+    const host = `ks-sandbox-${id.replace(/[^a-z0-9]/g, '').slice(0, 12)}`;
+    const info = {
+      host,
+      user: this.ssh?.user ?? 'sandbox',
+      known_hosts: `${host} ${this.ssh?.hostKey ?? 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockHostKey'}`,
+      host_key_sha256: 'SHA256:mock',
+      certificate_path: `/api/v1/sandbox/instances/${id}/ssh/certificate`,
+      connect_path: `/api/v1/sandbox/instances/${id}/ssh/connect`,
+      subprotocol: 'keystone-ssh.v1',
+      cert_ttl_seconds: 600,
+    };
+    if (rest === '/ssh') return this.json(res, 200, info), true;
+    this.certificates++;
+    const { public_key } = JSON.parse(body.toString('utf8')) as { public_key: string };
+    const serial = String(this.certificates);
+    const certificate = this.ssh?.sign(public_key, `usr_1:${id}:${serial}`) ?? 'ssh-ed25519-cert-v01@openssh.com AAAAmock';
+    return this.json(res, 200, { ...info, certificate, serial, key_id: `usr_1:${id}:${serial}`, valid_before: iso(-10) }), true;
   }
 
   /** Ports of sandboxes that really answer: the sandbox's port and the one of this computer behind it. */
@@ -424,7 +468,7 @@ export class MockSandscale {
           return this.json(res, 200, { type: 'file', content: Buffer.from(`# ${path}\n\nHello from the sandbox.\n`).toString('base64') });
         return this.json(res, 200, { type: 'dir', entries: [{ name: 'app.py', type: 'file', size_bytes: 2210 }, { name: 'models.py', type: 'file', size_bytes: 5120 }] });
       }
-      if (this.ports(id, m, rest, body, res)) return;
+      if (this.ports(id, m, rest, body, res) || this.sandboxSsh(id, m, rest, body, res)) return;
       if (rest === '/ports' && m === 'GET') return this.json(res, 200, { ports: id === 'sbx_41be7d' ? [{ id: 'exp_1', instance_id: id, port: 3000, status: 'open' }, { id: 'exp_2', instance_id: id, port: 5432, status: 'open' }] : [] });
       if (/^\/ports\/[^/]+\/preview-links$/.test(rest)) return this.json(res, 201, { id: 'pl_2', port: 8080, visibility: 'team', status: 'active', url: 'https://p8080-sbx.preview.sandscale.dev/' });
       if (rest === '/preview-links') return this.json(res, 200, { preview_links: id === 'sbx_41be7d' ? [{ id: 'pl_1', port: 3000, visibility: 'team', status: 'active', url: 'https://p3000-sbx41be7d.preview.sandscale.dev/' }] : [], visibilities: ['team'] });
@@ -498,23 +542,44 @@ export class MockSandscale {
     if (p === '/api/v1/sandbox/launch-options')
       return this.json(res, 200, {
         can_start: true,
-        size: { max_cpu: 8, max_mem_mb: 16384, default_cpu: 2, default_mem_mb: 2048 },
-        ttl: { max_seconds: 86400, default_seconds: 3600 },
+        size: { max_cpu: 8, max_mem_mb: 16384, max_disk_mb: 102400, default_cpu: 2, default_mem_mb: 2048, cpu_choices: [1, 2, 4, 8], mem_mb_choices: [1024, 2048, 4096, 8192, 16384], disk_mb_choices: [10240, 20480, 51200], included_disk_mb: 10240 },
+        network: {
+          default: 'none',
+          options: [
+            { available: true, value: 'none', label: 'No network', description: 'The sandbox cannot reach any network.' },
+            { available: true, value: 'allowlist', label: 'Allowlist', description: 'Package registries and the hosts you allow.' },
+            { available: true, value: 'full', label: 'Open web', description: 'Any public host on ports 80 and 443.' },
+          ],
+        },
+        name: { max_length: 64 },
+        ttl: { max_seconds: 86400, default_seconds: 3600, choices: [{ label: '1 hour', seconds: 3600 }, { label: '4 hours', seconds: 14400 }] },
         templates: [
           { id: 'builtin:python', startable: true, description: 'Python 3.12, pip, uv' },
           { id: 'builtin:node', startable: true, description: 'Node.js 22, npm, pnpm' },
           { id: 'builtin:go', startable: true, description: 'Go 1.25' },
           { id: 'builtin:desktop', startable: false, reason: 'needs 2 GB of memory' },
         ],
-        features: {},
+        features: { ssh: this.sshPolicy.enabled ? { available: true } : { available: false, code: 'ssh_disabled', reason: "the organization's sandbox policy turns SSH off" } },
       });
+    if (p === '/api/v1/network/presets') return this.json(res, 200, { presets: [{ name: 'npm', hosts: ['registry.npmjs.org'] }, { name: 'pypi', hosts: ['pypi.org'] }] });
     if (p === '/api/v1/sandbox/quota') return this.json(res, 200, { plan: 'pro', plan_name: 'Pro', max_instances: 30, active_instances: this.sandboxes.filter((s) => s.status === 'running').length });
     if (p === '/api/v1/sandscale/usage') return this.json(res, 200, { limits: { vcpu_seconds: 300 * 3600 }, vcpu_seconds_used: 257.5 * 3600, vcpu_seconds_left: 42.5 * 3600, period: { resets_at: '2027-01-01T00:00:00Z' } });
     if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/ssh\/certificate$/.test(p)) {
       this.certificates++;
-      return this.json(res, 200, { certificate: 'ssh-ed25519-cert-v01@openssh.com AAAAmock ada', principals: ['ada'], key_id: 'k1', serial: '1' });
+      return this.json(res, 200, { certificate: this.ssh?.sign((JSON.parse(body.toString('utf8')) as { public_key: string }).public_key, 'usr_1:ws') ?? 'ssh-ed25519-cert-v01@openssh.com AAAAmock ada', principals: [this.ssh?.user ?? 'ada'], key_id: 'k1', serial: '1' });
     }
-    if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/agent$/.test(p)) return this.json(res, 200, { id: 'agent_1', ssh_host_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockHostKey' });
+    if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/agent$/.test(p)) return this.json(res, 200, { id: 'agent_1', ssh_host_key: this.ssh?.hostKey ?? 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockHostKey' });
+    const ws = new RegExp(`^/api/v1/orgs/${ORG}/workspaces/([^/]+)(/start)?$`).exec(p);
+    const one = ws && this.workspaces.find((w) => w.id === ws[1]);
+    if (ws?.[2] && one && m === 'POST') {
+      one.status = 'starting';
+      one.reads = this.startReads;
+      return this.json(res, 202, { id: 'bld_1', workspace_id: one.id, state: 'queued' });
+    }
+    if (one && m === 'GET') {
+      if (one.status === 'starting' && (one.reads = Number(one.reads) - 1) < 0) one.status = 'running';
+      return this.json(res, 200, one);
+    }
     if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/connect$/.test(p)) return this.json(res, 200, { ssh_host: 'monorepo-dev', folder: '/home/ada/monorepo', ssh_ready: true, links: [] });
     if (p === '/api/v1/workstations/launch-options') return this.json(res, 200, { can_create: true, limits: { max_workstations: 3, used: 2 } });
     if (p === '/api/v1/workstations' && m === 'GET') return this.json(res, 200, { workstations: [...this.workstations, ...this.oddWorkstations] });

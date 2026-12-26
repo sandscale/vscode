@@ -101,7 +101,7 @@ function contextOfNode(node: Node): string {
     case 'sandbox': {
       const s = node.box.status;
       a.push('id', 'console');
-      if (s === 'running') a.push('terminal', 'stop', 'fork', 'snapshot', 'extend', 'sync', 'explorer', 'newproc', 'tplfrombox');
+      if (s === 'running') a.push('terminal', 'stop', 'fork', 'snapshot', 'extend', 'sync', 'explorer', 'newproc', 'tplfrombox', 'remotebox');
       if (s === 'running' && node.box.suspend?.canPause !== false) a.push('pause');
       if (s === 'paused' && node.box.suspend?.canResume !== false) a.push('resume');
       if (s === 'paused' || s === 'starting' || s === 'pending' || s === 'queued') a.push('stop');

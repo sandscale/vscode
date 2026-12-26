@@ -45,7 +45,7 @@ const box = (status: string, extra: Partial<Sandbox> = {}) => ({ id: 'sbx_1', st
 describe('what each node offers (the audit)', () => {
   it('a running sandbox: everything the owner asked for', () => {
     const w = words({ kind: 'sandbox', box: box('running', { suspend: { canPause: true, canResume: false } } as never) });
-    for (const a of ['terminal', 'stop', 'fork', 'snapshot', 'pause', 'extend', 'sync', 'explorer', 'newproc', 'tplfrombox']) assert.ok(w.includes(a), a);
+    for (const a of ['terminal', 'stop', 'fork', 'snapshot', 'pause', 'extend', 'sync', 'explorer', 'newproc', 'tplfrombox', 'remotebox']) assert.ok(w.includes(a), a);
   });
   it('a paused sandbox can resume and be stopped but not edited', () => {
     const w = words({ kind: 'sandbox', box: box('paused', { suspend: { canPause: false, canResume: true } } as never) });
@@ -149,9 +149,11 @@ describe('create wizards', () => {
     assert.match(t[1]?.description ?? '', /needs 2 GB/);
   });
   it('builds the create request from the answers, leaving defaults to the server', () => {
-    const o = boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: 'none', timeoutSeconds: 0, env: {}, vaultEnv: [] });
+    const o = boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: '', timeoutSeconds: 0, env: {}, vaultEnv: [] });
     assert.deepEqual(o, { template: 'builtin:node', metadata: { started_from: 'vscode' } });
     const full = boxOptions({ template: 'builtin:node', cpu: 4, memMb: 4096, diskMb: 20480, network: 'allowlist', timeoutSeconds: 7200, name: 'dev', env: { A: '1' }, vaultEnv: [{ name: 'KEY', path: 'secret/app/key', field: 'value' }], region: 'eu1' });
+    // A chosen `none` is sent: left out, the person's own default applies, which may be wider.
+    assert.equal(boxOptions({ template: 'builtin:node', cpu: 0, memMb: 0, network: 'none', timeoutSeconds: 0, env: {}, vaultEnv: [] }).network, 'none');
     assert.equal(full.cpuCount, 4);
     assert.equal(full.memoryMb, 4096);
     assert.equal(full.diskMb, 20480);
@@ -300,6 +302,7 @@ describe('Remote SSH per editor', () => {
     assert.equal(remoteSshFor('VSCodium'), 'jeanp413.open-remote-ssh');
     assert.equal(remoteSshFor('Visual Studio Code'), 'ms-vscode-remote.remote-ssh');
     assert.match(remoteSshSteps('Cursor', 'anysphere.remote-ssh'), /Open Terminal in Workspace/);
+    assert.equal(remoteSshFor('Visual Studio Code - Insiders'), 'ms-vscode-remote.remote-ssh');
   });
 });
 

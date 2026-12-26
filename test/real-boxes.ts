@@ -30,6 +30,12 @@ export interface BoxBody {
   timeout_seconds?: number;
   vault_env?: unknown;
   metadata?: unknown;
+  cpu_count?: number;
+  mem_mb?: number;
+  disk_mb?: number;
+  network?: string;
+  network_presets?: string[];
+  env?: Record<string, string>;
 }
 
 export class RealBoxes {
@@ -189,7 +195,7 @@ export class RealBoxes {
       const b = JSON.parse(body.toString('utf8') || '{}') as BoxBody;
       this.created.push(b);
       const ttl = Number((b as Record<string, unknown>).ttl_seconds ?? (b as Record<string, unknown>).timeout_seconds ?? (b as Record<string, unknown>).timeout_sec ?? 3600);
-      const box = { id: `sbx_${randomBytes(4).toString('hex')}`, status: 'running', template: b.template_id, cpu_count: 2, mem_mb: 2048, region: 'us1', ttl_seconds: ttl, started_at: new Date().toISOString(), expires_at: new Date(Date.now() + ttl * 1000).toISOString() };
+      const box = { id: `sbx_${randomBytes(4).toString('hex')}`, status: 'running', template: b.template_id, cpu_count: b.cpu_count ?? 2, mem_mb: b.mem_mb ?? 2048, region: 'us1', ttl_seconds: ttl, started_at: new Date().toISOString(), expires_at: new Date(Date.now() + ttl * 1000).toISOString() };
       fs.mkdirSync(this.root(box.id));
       this.mock.sandboxes.unshift(box);
       return this.json(res, 201, box);
