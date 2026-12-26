@@ -185,3 +185,14 @@ export class FileSystemError extends Error {
     return new FileSystemError(String(m ?? 'unavailable'), 'Unavailable');
   }
 }
+
+export enum StatusBarAlignment {
+  Left = 1,
+  Right = 2,
+}
+export enum ProgressLocation {
+  SourceControl = 1,
+  Window = 10,
+  Notification = 15,
+}
+export const QuickInputButtons = { Back: {} };

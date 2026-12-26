@@ -25,6 +25,7 @@ Everything the view lists, you can act on, wherever your plan and organization a
   sends your folder and **Send Folder Changes** keeps it in step.
 - **Files** of a sandbox open in the editor and **save back** to the sandbox. Create, upload, rename
   and delete files and folders.
+- **Forwarded ports**: a sandbox's server at `localhost` here (see below).
 - **Ports and previews**: make, copy, open and revoke preview links; close a port.
 - **Processes**: list, follow the output, stop.
 - **Workspaces**: create, edit, start, stop, delete; open in a new window over Remote SSH (the
@@ -77,6 +78,30 @@ the sandbox once, it keeps them.
 
 **Without a connection** the editor, tasks, debugging and tests here work as always. The status bar says
 "Sandscale: offline", and a run you ask for ends with one line.
+
+## Sandbox ports on localhost
+
+A server that listens in a sandbox can be reached at `http://localhost:<port>` on this computer, by you
+only: your browser, your tools and your tests use it as if it ran here.
+
+- **Forward a Port...**, or the plug button of **Forwarded ports** under a sandbox. From there: **Open in
+  Browser**, **Copy Local Address**, **Share Preview Link** (your team, or anyone where your organization
+  allows it) and **Stop Forwarding**.
+- **Declared ports** are forwarded while the run that declares them goes on: `"ports": [3000]` on a
+  `sandscale` task or launch configuration, or for every run of the project in `devcontainer.json`:
+
+  ```json
+  { "customizations": { "sandscale": { "ports": [3000, 5173] } } }
+  ```
+
+- A port that a program in the sandbox opens and nobody declared is offered in the status bar
+  ("3000 is open in the box"). Nothing is forwarded until you click.
+
+The local port has the same number, or the next free one when something here already uses it (the view
+shows `3000 -> localhost:3001`). It listens on 127.0.0.1 only. In a remote window (Remote SSH, Codespaces,
+Dev Containers) that is the remote computer, and Open in Browser goes through the editor's own
+forwarding. Ports close when you stop them, when the sandbox ends and when the window closes; one with a
+preview link stays shared until its time is up. Without a connection the view says "paused, reconnecting".
 
 ## Status bar
 

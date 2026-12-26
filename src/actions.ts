@@ -542,6 +542,7 @@ export function registerActions(app: App, runner: Runner): vscode.Disposable[] {
       const command = await vscode.window.showInputBox({ title: `Start a background process in ${box.name || box.id}`, prompt: 'A shell line, run in /workspace and kept running', placeHolder: 'npm run dev' });
       if (!command) return;
       const p = await app.requireClient().sandboxes.startProcess(box.id, command, { workdir: '/workspace', ...region(box) });
+      app.processStarted?.(box, p.processId);
       done(`process ${p.processId} started`);
     }),
     reg('sandscale.killProcess', async (node: Node) => {

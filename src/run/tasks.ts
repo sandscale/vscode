@@ -11,6 +11,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { stepPick } from '../steps';
+import { portsOf } from '../ports/declared';
 import { OutputTerminal } from '../terminal';
 import { cwdOf, envOf, fillIn, makeTargets, npmScripts, refusedLine, shellLine, vaultOf, type TaskArg } from './commandline';
 import type { Runner, RunSpec } from './runner';
@@ -28,6 +29,7 @@ export interface SandscaleTask extends vscode.TaskDefinition {
   vault?: Record<string, string>;
   template?: string;
   upload?: boolean;
+  ports?: number[];
 }
 
 const yellow = (s: string) => `\x1b[33m${s}\x1b[0m`;
@@ -93,6 +95,7 @@ export async function specOf(runner: Runner, def: SandscaleTask, folder: vscode.
     ...(vault.length ? { vault } : {}),
     ...(typeof def.template === 'string' && def.template ? { template: def.template } : {}),
     ...(def.upload === false ? { upload: false } : {}),
+    ports: portsOf(def.ports),
   };
   if (typeof def.command === 'string' && def.command.trim()) {
     const cwd = cwdOf(def.cwd, folder.uri.fsPath);

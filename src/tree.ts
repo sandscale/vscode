@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as vscode from 'vscode';
-import { SandscaleError, type Sandscale } from '@sandscale/sdk';
+import { SandscaleError, type Sandbox, type Sandscale } from '@sandscale/sdk';
+import { LISTENING } from './ports/detect';
+import type { ForwardView } from './ports/forwards';
 import { contextOf, liveLeases, liveSandboxes, present, type Node, type SectionName, type Workstation } from './model';
 
 /** The sections shown at the top of the view; Snapshots, Templates and Vault sit under More. */
@@ -59,6 +61,12 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
   lastSandboxCount = 0;
   /** Whether the last reads showed something running or changing, so a slow refresh is worth it. */
   live = false;
+  /** Set by the forwarded ports: what a sandbox's group shows. */
+  portsOf: (boxId: string) => { forwards: ForwardView[]; listening: number[] } = () => ({ forwards: [], listening: [] });
+  /** The groups shown, as the view knows them, so one can be read again on its own. */
+  private readonly portGroups = new Map<string, Node>();
+  private portsSoon?: ReturnType<typeof setTimeout>;
+  private readonly portsDue = new Set<string>();
   private readonly cache = new Map<string, { at: number; nodes: Node[] }>();
   private readonly inflight = new Map<string, Promise<Node[]>>();
   private usRegion?: Promise<string | undefined>;
@@ -81,6 +89,19 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
     this.changed.fire(node);
   }
 
+  /** Reads a sandbox's forwarded ports again, a few times a second at most. */
+  refreshPorts(boxId: string): void {
+    this.portsDue.add(boxId);
+    this.portsSoon ??= setTimeout(() => {
+      delete this.portsSoon;
+      for (const id of this.portsDue) {
+        const node = this.portGroups.get(id);
+        if (node) this.changed.fire(node);
+      }
+      this.portsDue.clear();
+    }, 250);
+  }
+
   /** Retries one section that did not load. */
   retry(section: SectionName): void {
     this.cache.delete(section);
@@ -97,6 +118,8 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
       item.iconPath = p.color ? new vscode.ThemeIcon(p.icon, new vscode.ThemeColor(p.color)) : new vscode.ThemeIcon(p.icon);
       item.contextValue = contextOf(node);
       if (node.kind === 'section') item.id = `section:${node.section}`;
+      if (node.kind === 'group' && node.group === 'forwards') item.id = `forwards:${node.box.id}`;
+      if (node.kind === 'forward') item.id = `forward:${node.forward.id}`;
       if (node.kind === 'sandbox' || node.kind === 'workspace' || node.kind === 'workstation' || node.kind === 'lease' || node.kind === 'snapshot' || node.kind === 'template') {
         item.id = `${node.kind}:${idOf(node)}`;
       }
@@ -110,6 +133,12 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
       this.hooks.onError?.('item', e);
       return new vscode.TreeItem('Unavailable', vscode.TreeItemCollapsibleState.None);
     }
+  }
+
+  private portGroup(box: Sandbox): Node {
+    const node: Node = { kind: 'group', group: 'forwards', box };
+    this.portGroups.set(box.id, node);
+    return node;
   }
 
   /** Where an item is, so the status bar can show the folder's sandbox. */
@@ -131,6 +160,7 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
         case 'sandbox':
           return [
             { kind: 'group', group: 'files', box: node.box },
+            this.portGroup(node.box),
             { kind: 'group', group: 'ports', box: node.box },
             { kind: 'group', group: 'commands', box: node.box },
             { kind: 'group', group: 'processes', box: node.box },
@@ -282,6 +312,11 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
         const entries = await client.sandboxes.listFiles(node.box.id, '/workspace', { region });
         return entries.length ? sortFiles(entries).map((entry) => ({ kind: 'file', box: node.box, entry }) as Node) : [{ kind: 'message', text: '/workspace is empty' }];
       }
+      case 'forwards': {
+        const { forwards, listening } = this.portsOf(node.box.id);
+        const nodes: Node[] = [...forwards.map((forward) => ({ kind: 'forward', box: node.box, forward }) as Node), ...listening.map((port) => ({ kind: 'listening', box: node.box, port }) as Node)];
+        return nodes.length ? nodes : [{ kind: 'message', text: 'Forward a port...', detail: 'Reach a server in this sandbox at localhost on this computer.', command: { command: 'sandscale.forwardPort', title: 'Forward a port', args: [node] } }];
+      }
       case 'ports': {
         const [ports, links] = await Promise.all([client.sandboxes.listPorts(node.box.id, { region }), client.sandboxes.listPreviewLinks(node.box.id, { region }).catch(() => [])]);
         const open = ports.filter((p) => p.status === 'open');
@@ -292,7 +327,7 @@ export class ResourcesProvider implements vscode.TreeDataProvider<Node> {
         });
       }
       case 'commands': {
-        const commands = await client.sandboxes.listCommands(node.box.id, { region });
+        const commands = (await client.sandboxes.listCommands(node.box.id, { region })).filter((c) => c.command[2] !== LISTENING);
         return commands.length ? commands.slice(0, 25).map((command) => ({ kind: 'command', box: node.box, command }) as Node) : [{ kind: 'message', text: 'No commands yet' }];
       }
       case 'processes': {

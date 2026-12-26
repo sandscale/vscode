@@ -82,6 +82,10 @@ export class App implements vscode.Disposable {
   mcpChanged?: () => void;
   /** Set by Run in Sandscale: the open folder's sandbox. */
   folderBox?: (client: Sandscale) => Promise<Sandbox | undefined>;
+  /** Set by the forwarded ports: a terminal of this window opened in a sandbox. */
+  terminalOpened?: (terminal: vscode.Terminal, box: { id: string; region?: string }) => void;
+  /** Set by the forwarded ports: a background process this window started. */
+  processStarted?: (box: { id: string; region?: string }, processId: string) => void;
   /** The folder's sandbox as last read, for the click on the status bar. */
   shownBox?: Sandbox;
   private soon?: ReturnType<typeof setTimeout>;

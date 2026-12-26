@@ -226,6 +226,7 @@ export function registerCommands(app: App): vscode.Disposable[] {
       const client = app.requireClient();
       const pty = new SessionTerminal(client, node.box.id, node.box.region);
       const terminal = vscode.window.createTerminal({ name: `Sandscale: ${nodeName(node)}`, pty, iconPath: new vscode.ThemeIcon('vm') });
+      app.terminalOpened?.(terminal, node.box);
       terminal.show();
     }),
     reg('sandscale.showLogs', async (node: Node) => {

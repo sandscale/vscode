@@ -49,6 +49,9 @@ export class RealBoxes {
   /** The log route fails with this status, this many times. */
   logFailures = { status: 0, times: 0 };
   maxTimeout?: number;
+  /** What `ss` answers in every sandbox (they share this computer's network). */
+  listening: number[] = [];
+  looks = 0;
 
   constructor(private readonly mock: MockSandscale) {
     mock.hook = (req, res, body) => this.handle(req.method ?? 'GET', new URL(req.url ?? '/', 'http://x'), res, body, String(req.headers.authorization ?? ''));
@@ -189,6 +192,10 @@ export class RealBoxes {
     }
     if (rest === '/exec') {
       const b = JSON.parse(body.toString('utf8')) as { command: string[]; workdir?: string; wait?: boolean; env?: Record<string, string> };
+      if (b.command[2]?.startsWith('ss -ltnH')) {
+        this.looks++;
+        return this.json(res, 200, { run_id: `run_look${this.looks}`, exit_code: 0, stdout: this.listening.map((p) => `LISTEN 0 511 *:${p} *:*\n`).join(''), stderr: '' });
+      }
       const r = this.start(id, b.command, b.workdir ?? '/workspace', b.env ?? {});
       if (b.wait === false) return this.json(res, 202, { run_id: r.id, status: 'running' });
       await new Promise<void>((done) => {

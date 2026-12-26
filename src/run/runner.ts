@@ -49,6 +49,8 @@ export interface RunSpec {
   /** Vault secrets the sandbox is started with, by reference. */
   vault?: VaultEnvRef[];
   template?: string;
+  /** Ports its server listens on, forwarded to this computer while it runs. */
+  ports?: number[];
   /** False: run in the sandbox as it is, without sending the folder's changes first. */
   upload?: boolean;
   /** Done before each run of a terminal (saves the open file). */
@@ -122,6 +124,9 @@ export class Runner {
   private maxTtl?: Promise<number | undefined>;
   /** How a dropped output stream is retried (tests make it short). */
   followOptions: Pick<FollowOptions, 'delays' | 'sleep'> = {};
+
+  /** Set by the forwarded ports: called when a run starts in a sandbox; what it answers, when it ended. */
+  duringRun?: (box: FolderBox, spec: RunSpec, line: (text: string, failed?: boolean) => void) => () => void;
 
   constructor(private readonly app: App) {
     this.lifetimes = new Lifetimes((l) => app.log(l));
@@ -399,6 +404,7 @@ export class Runner {
         sink.line(dim(`This sandbox ends in ${Math.max(1, Math.round((end - Date.now()) / 60_000))} min (the longest it may run); the next run after that starts a new one.`));
       }
       let lost = false;
+      const released = this.duringRun?.(box, spec, (text, failed) => sink.line(failed ? `\x1b[33m${printable(text)}\x1b[0m` : dim(text)));
       try {
         const handle = await client.sandboxes.startCommand(box.id, ['sh', '-lc', spec.command], {
           workdir: spec.cwd ? `${box.workdir}/${spec.cwd}` : box.workdir,
@@ -432,6 +438,8 @@ export class Runner {
           return outcome(STOPPED, { runId, box, stopped: true });
         }
       } finally {
+        // A command that may still run keeps its ports, until its sandbox ends.
+        if (!lost) released?.();
         if (lost) this.lifetimes.abandon(box);
         else void this.lifetimes.release(client, box, idle).then(() => this.app.refreshStatus());
       }
