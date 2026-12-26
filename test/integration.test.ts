@@ -69,9 +69,10 @@ describe('integration through the SDK', () => {
     const t = tree();
     const boxes = await t.getChildren((await t.getChildren())[0]);
     const web = boxes[1] as Node;
-    const [files, ports, commands] = await t.getChildren(web);
+    const [files, forwards, ports, commands] = await t.getChildren(web);
     const fileNodes = await t.getChildren(files);
     assert.deepEqual(fileNodes.map((f) => (f.kind === 'file' ? f.entry.name : '')), ['src', 'tests', 'pyproject.toml', 'README.md']);
+    assert.deepEqual((await t.getChildren(forwards)).map((n) => t.getTreeItem(n).label), ['Forward a port...']);
     const portNodes = await t.getChildren(ports);
     assert.equal(portNodes.length, 2);
     assert.match(t.getTreeItem(portNodes[0] as Node).contextValue ?? '', /previewlink/);

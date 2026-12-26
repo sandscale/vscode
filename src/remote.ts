@@ -17,7 +17,8 @@ import { createServer, type Server, type Socket } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import WebSocket from 'ws';
+import type WebSocket from 'ws';
+import { openSocket } from './websocket';
 import type { Sandscale } from '@sandscale/sdk';
 import type { App } from './app';
 import { guarded } from './commands';
@@ -201,32 +202,8 @@ export class SshBroker {
 
 /** Opens the workspace's SSH relay WebSocket as the signed-in person. */
 export async function openRelay(client: Sandscale, t: Target, token: string): Promise<WebSocket> {
-  const transport = client.transport;
-  const origin = await transport.originFor(t.region);
-  const url = new URL(`${origin}/api/v1/orgs/${encodeURIComponent(transport.requireOrg())}/workspaces/${encodeURIComponent(t.workspaceId)}/ssh`);
-  const forwarded = transport.forwardedRegion(t.region);
-  if (forwarded) url.searchParams.set('region', forwarded);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${token}`, 'X-Keystone-Client': 'sandscale-vscode' }, handshakeTimeout: 20_000, followRedirects: false });
-    ws.binaryType = 'nodebuffer';
-    ws.once('open', () => resolve(ws));
-    ws.once('unexpected-response', (_req, res) => {
-      let body = '';
-      res.on('data', (c: Buffer) => (body += c.toString('utf8')));
-      res.on('end', () => {
-        let message = `Sandscale refused the connection (HTTP ${res.statusCode})`;
-        try {
-          const e = (JSON.parse(body) as { error?: { message?: string; code?: string } }).error;
-          if (e?.message) message = `${e.message}${e.code ? ` (${e.code})` : ''}`;
-        } catch {
-          // keep the status line
-        }
-        reject(new Error(message));
-      });
-    });
-    ws.once('error', (e) => reject(e));
-  });
+  const path = `/api/v1/orgs/${encodeURIComponent(client.transport.requireOrg())}/workspaces/${encodeURIComponent(t.workspaceId)}/ssh`;
+  return openSocket(client, { path, token, ...(t.region ? { region: t.region } : {}) });
 }
 
 /** The host key as `type base64` when it is a public key of a kind ssh accepts, else undefined. */

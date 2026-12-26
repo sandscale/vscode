@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Sandbox ports on localhost.** **Forward a Port...** makes a server in a sandbox reachable at
+  `localhost` on this computer, for you only. Tasks and launch configurations take `ports`, forwarded while
+  they run, and `customizations.sandscale.ports` of `devcontainer.json` is read. The new **Forwarded
+  ports** group of a sandbox opens the address in the browser, copies it, shares a preview link (your team
+  by default) or stops it. A port a program opens is offered in the status bar, never forwarded by itself.
 - **Run in Sandscale, faster and complete.** The first send goes up as one archive; later runs send only
   what changed, and a file deleted here is deleted in the sandbox. The terminal shows the command, the
   sandbox and the time it took, follows the output through a dropped connection, and r runs it again.

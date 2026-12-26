@@ -8,7 +8,7 @@
 
 import { randomBytes, createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect as dial, type AddressInfo, type Socket } from 'node:net';
 import { WebSocketServer } from 'ws';
 
 export interface Recorded {
@@ -103,7 +103,7 @@ export class MockSandscale {
   hook?: (req: IncomingMessage, res: ServerResponse, body: Buffer) => Promise<boolean>;
 
   constructor(private readonly options: MockOptions = {}) {
-    const wss = new WebSocketServer({ noServer: true });
+    const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
     this.server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => chunks.push(c));
@@ -113,8 +113,10 @@ export class MockSandscale {
         this.handle(req, res, body).catch((e: unknown) => this.json(res, 500, { error: { code: 'mock_error', message: String(e) } }));
       });
     });
+    this.server.on('upgrade', (req, socket, head) => void this.tunnel(wss, req, socket as Socket, head));
     // The workspace SSH relay: an echo, for the bearer token this server issued only.
     this.server.on('upgrade', (req, socket, head) => {
+      if (/\/ports\/[^/]+\/connect$/.test(new URL(req.url ?? '/', 'http://x').pathname)) return;
       const auth = String(req.headers.authorization ?? '');
       const ok = /^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/ssh$/.test(new URL(req.url ?? '/', 'http://x').pathname);
       if (!ok || !auth.startsWith('Bearer ') || !this.accessTokens.has(auth.slice(7))) {
@@ -126,6 +128,85 @@ export class MockSandscale {
         ws.on('message', (d) => ws.send(d, { binary: true }));
       });
     });
+  }
+
+  /** Ports of sandboxes that really answer: the sandbox's port and the one of this computer behind it. */
+  readonly behind = new Map<number, number>();
+  exposures: { id: string; box: string; port: number; status: string }[] = [];
+  links: Json[] = [];
+  visibilities = ['team'];
+  /** Refuse the next connects (or exposes) so. */
+  refuseConnect?: { status: number; code: string; message: string };
+  refuseExpose?: { status: number; code: string; message: string };
+  tunnels = new Set<import('ws').WebSocket>();
+  /** The largest message a tunnel took. */
+  largest = 0;
+
+  /** keystone-port-forward.v1: one TCP connection to the port in binary messages. */
+  private async tunnel(wss: WebSocketServer, req: IncomingMessage, socket: Socket, head: Buffer): Promise<void> {
+    const at = /^\/api\/v1\/sandbox\/instances\/([^/]+)\/ports\/([^/]+)\/connect$/.exec(new URL(req.url ?? '/', 'http://x').pathname);
+    if (!at) return;
+    const no = (status: number, code: string, message: string) => socket.end(`HTTP/1.1 ${status} Refused\r\ncontent-type: application/json\r\n\r\n${JSON.stringify({ error: { code, message } })}`);
+    this.requests.push({ method: 'UPGRADE', path: req.url ?? '', headers: req.headers, body: '' });
+    if (!this.accessTokens.has(String(req.headers.authorization ?? '').slice(7))) return void no(401, 'unauthorized', 'sign in');
+    if (this.refuseConnect) return void no(this.refuseConnect.status, this.refuseConnect.code, this.refuseConnect.message);
+    if (req.headers['sec-websocket-protocol'] !== 'keystone-port-forward.v1') return void no(400, 'websocket_required', 'the subprotocol is required');
+    const e = this.exposures.find((x) => x.id === at[2] && x.box === at[1]);
+    if (!e) return void no(404, 'not_found', 'no such exposure');
+    if (e.status !== 'open') return void no(410, 'port_exposure_closed', 'the exposure is closed');
+    const guest = dial(this.behind.get(e.port) ?? e.port, '127.0.0.1');
+    guest.once('error', () => no(502, 'port_refused', 'nothing listens on the port'));
+    guest.once('connect', () => {
+      guest.removeAllListeners('error');
+      guest.on('error', () => undefined);
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        this.tunnels.add(ws);
+        ws.on('message', (d: Buffer) => {
+          this.largest = Math.max(this.largest, d.length);
+          if (!guest.write(d)) {
+            ws.pause();
+            guest.once('drain', () => ws.resume());
+          }
+        });
+        guest.on('data', (d: Buffer) => {
+          for (let i = 0; i < d.length; i += 32 * 1024) ws.send(d.subarray(i, i + 32 * 1024), { binary: true });
+          if (ws.bufferedAmount > 1 << 20) {
+            guest.pause();
+            const t = setInterval(() => ws.bufferedAmount < 1 << 18 && (clearInterval(t), guest.resume()), 5);
+          }
+        });
+        guest.on('close', () => ws.close(1000, 'ended'));
+        ws.on('close', () => (this.tunnels.delete(ws), guest.destroy()));
+      });
+    });
+  }
+
+  private ports(id: string, m: string, rest: string, body: Buffer, res: ServerResponse): boolean {
+    const mine = () => this.exposures.filter((e) => e.box === id && e.status === 'open').map((e) => ({ id: e.id, instance_id: id, port: e.port, status: e.status }));
+    if (rest === '/ports' && m === 'GET' && mine().length) return this.json(res, 200, { ports: mine() }), true;
+    if (rest === '/ports' && m === 'POST') {
+      if (this.refuseExpose) return this.json(res, this.refuseExpose.status, { error: { code: this.refuseExpose.code, message: this.refuseExpose.message } }), true;
+      const { port } = JSON.parse(body.toString('utf8')) as { port: number };
+      let e = this.exposures.find((x) => x.box === id && x.port === port && x.status === 'open');
+      const status = e ? 200 : 201;
+      if (!e) this.exposures.push((e = { id: `exp_${randomBytes(4).toString('hex')}`, box: id, port, status: 'open' }));
+      return this.json(res, status, { id: e.id, instance_id: id, port, status: 'open' }), true;
+    }
+    const one = /^\/ports\/([^/]+)(\/preview-links)?$/.exec(rest);
+    const e = one && this.exposures.find((x) => x.box === id && x.status === 'open' && (x.id === one[1] || String(x.port) === one[1]));
+    if (one && e && !one[2] && m === 'DELETE') {
+      e.status = 'closed';
+      res.writeHead(204).end();
+      return true;
+    }
+    if (one && e && one[2]) {
+      const { visibility } = JSON.parse(body.toString('utf8')) as { visibility: string };
+      const link = { id: `pl_${this.links.length + 10}`, instance_id: id, exposure_id: e.id, port: e.port, visibility, status: 'active', url: `https://p${e.port}-demo.preview.example.dev/?k=${randomBytes(6).toString('hex')}`, expires_at: iso(-60) };
+      this.links.push(link);
+      return this.json(res, 201, link), true;
+    }
+    if (rest === '/preview-links' && (this.links.length || this.exposures.some((x) => x.box === id))) return this.json(res, 200, { preview_links: this.links.filter((l) => l.instance_id === id), visibilities: this.visibilities }), true;
+    return false;
   }
 
   async start(port = 0): Promise<string> {
@@ -343,8 +424,8 @@ export class MockSandscale {
           return this.json(res, 200, { type: 'file', content: Buffer.from(`# ${path}\n\nHello from the sandbox.\n`).toString('base64') });
         return this.json(res, 200, { type: 'dir', entries: [{ name: 'app.py', type: 'file', size_bytes: 2210 }, { name: 'models.py', type: 'file', size_bytes: 5120 }] });
       }
+      if (this.ports(id, m, rest, body, res)) return;
       if (rest === '/ports' && m === 'GET') return this.json(res, 200, { ports: id === 'sbx_41be7d' ? [{ id: 'exp_1', instance_id: id, port: 3000, status: 'open' }, { id: 'exp_2', instance_id: id, port: 5432, status: 'open' }] : [] });
-      if (rest === '/ports' && m === 'POST') return this.json(res, 201, { id: 'exp_3', instance_id: id, port: 8080, status: 'open' });
       if (/^\/ports\/[^/]+\/preview-links$/.test(rest)) return this.json(res, 201, { id: 'pl_2', port: 8080, visibility: 'team', status: 'active', url: 'https://p8080-sbx.preview.sandscale.dev/' });
       if (rest === '/preview-links') return this.json(res, 200, { preview_links: id === 'sbx_41be7d' ? [{ id: 'pl_1', port: 3000, visibility: 'team', status: 'active', url: 'https://p3000-sbx41be7d.preview.sandscale.dev/' }] : [], visibilities: ['team'] });
       if (rest === '/runs') return this.json(res, 200, { data: this.runs });

@@ -7,6 +7,8 @@
 
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { MockSandscale } from '../mock-api';
@@ -79,6 +81,24 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
   await runLaunch(folder, 'echo launched');
   assert.equal(boxes.commands.at(-1), 'echo launched');
 
+  // A port a task declares: a real connection from this computer to the server "in the sandbox".
+  const web = createServer((_q, r) => r.end('from the box')).listen(0, '127.0.0.1');
+  await new Promise((r) => web.once('listening', r));
+  const served = Number(process.env.SANDSCALE_HOST_SERVED);
+  mock.behind.set(served, (web.address() as AddressInfo).port);
+  const serving = runTask(by('remote serve'));
+  await until(() => mock.exposures.some((e) => e.port === served && e.status === 'open'), 'the exposure');
+  let answer = '';
+  for (let i = 0; i < 20 && !answer; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    answer = await fetch(`http://127.0.0.1:${served}/`).then((r) => r.text(), () => '');
+  }
+  assert.equal(answer, 'from the box');
+  assert.equal(await serving, 0);
+  await until(() => mock.exposures.every((e) => e.status === 'closed'), 'the end of the port');
+  await assert.rejects(fetch(`http://127.0.0.1:${served}/`));
+  web.close();
+
   for (const how of ['refused', 'gone'] as const) {
     if (how === 'refused') mock.hook = async (_q, res) => (res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":{"code":"unavailable","message":"down"}}'), true);
     else await mock.close();
@@ -86,6 +106,7 @@ async function everyday(folder: vscode.WorkspaceFolder, shown: string[]): Promis
     assert.equal(await runTask(by('local ok')), 0, `${how}: a local task`);
     assert.equal(await runTask(by('local fails')), 7, `${how}: a local task keeps its exit code`);
     assert.equal(await runTask(by('remote ref')), 1, `${how}: a Sandscale task fails, it does not hang`);
+    assert.equal(await runTask(by('remote serve')), 1, `${how}: so does one with ports`);
     await runLaunch(folder, 'echo launched');
     await new Promise((r) => setTimeout(r, 500));
     assert.deepEqual(shown, [], `${how}: nothing pops up`);
@@ -126,7 +147,7 @@ export async function run(): Promise<void> {
   assert.deepEqual(shown, [], 'starting shows no message');
   assert.ok((ext.packageJSON.contributes.debuggers as { type: string }[]).some((d) => d.type === 'sandscale'));
   assert.ok((ext.packageJSON.contributes.taskDefinitions as { type: string }[]).some((d) => d.type === 'sandscale'));
-  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox']) assert.ok(registered.has(c), c);
+  for (const c of ['sandscale.runTask', 'sandscale.stopRun', 'sandscale.showSent', 'sandscale.showFolderBox', 'sandscale.forwardPort', 'sandscale.openForward', 'sandscale.shareForward', 'sandscale.stopForward']) assert.ok(registered.has(c), c);
 
   // Signed out, a command that needs the account must not throw to the caller.
   await vscode.commands.executeCommand('sandscale.refresh');

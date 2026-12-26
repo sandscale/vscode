@@ -6,6 +6,8 @@
 
 import type { CommandInfo, FileEntry, Lease, LeaseRun, PortExposure, PreviewLink, ProcessInfo, Sandbox, Snapshot, Template, Workspace } from '@sandscale/sdk';
 
+import type { ForwardView } from './ports/forwards';
+
 export type SectionName = 'sandboxes' | 'workspaces' | 'workstations' | 'leases' | 'more' | 'snapshots' | 'templates' | 'vault';
 
 /** A workstation as the API lists it (snake case, as answered). */
@@ -32,9 +34,11 @@ export type Node =
   | { kind: 'vault'; mount: string; path: string; name: string; folder: boolean }
   | { kind: 'process'; box: Sandbox; proc: ProcessInfo }
   | { kind: 'leaserun'; lease: Lease; run: LeaseRun }
-  | { kind: 'group'; group: 'files' | 'ports' | 'commands' | 'processes'; box: Sandbox }
+  | { kind: 'group'; group: 'files' | 'ports' | 'forwards' | 'commands' | 'processes'; box: Sandbox }
   | { kind: 'file'; box: Sandbox; entry: FileEntry }
   | { kind: 'port'; box: Sandbox; exposure: PortExposure; link?: PreviewLink }
+  | { kind: 'forward'; box: Sandbox; forward: ForwardView }
+  | { kind: 'listening'; box: Sandbox; port: number }
   | { kind: 'command'; box: Sandbox; command: CommandInfo }
   | { kind: 'message'; text: string; detail?: string; error?: boolean; command?: { command: string; title: string; args?: unknown[] } };
 
@@ -145,12 +149,19 @@ function contextOfNode(node: Node): string {
       break;
     case 'group':
       if (node.group === 'ports') a.push('ports');
+      if (node.group === 'forwards') a.push('forwards');
       if (node.group === 'files') a.push('dir', 'upload', 'newfile', 'newfolder');
       if (node.group === 'processes') a.push('newproc');
       break;
     case 'file':
       if (node.entry.isDir) a.push('dir', 'upload', 'newfile', 'newfolder', 'rename', 'deletefile');
       else a.push('file', 'rename', 'deletefile');
+      break;
+    case 'forward':
+      a.push('forwarded');
+      break;
+    case 'listening':
+      a.push('listening');
       break;
     case 'port':
       a.push('closeport');
@@ -398,8 +409,8 @@ function presentNode(node: Node, now: number): Presentation {
     }
     case 'group':
       return {
-        label: { files: 'Files', ports: 'Ports and previews', commands: 'Commands', processes: 'Processes' }[node.group],
-        icon: { files: 'folder', ports: 'plug', commands: 'history', processes: 'pulse' }[node.group],
+        label: { files: 'Files', ports: 'Ports and previews', forwards: 'Forwarded ports', commands: 'Commands', processes: 'Processes' }[node.group],
+        icon: { files: 'folder', ports: 'plug', forwards: 'arrow-swap', commands: 'history', processes: 'pulse' }[node.group],
         collapsible: true,
       };
     case 'file':
@@ -410,6 +421,20 @@ function presentNode(node: Node, now: number): Presentation {
         icon: node.entry.isDir ? 'folder' : 'file',
         collapsible: node.entry.isDir,
       };
+    case 'forward': {
+      const f = node.forward;
+      const users = f.connections === 1 ? '1 connection' : `${f.connections} connections`;
+      const look = { forwarding: { icon: 'plug', color: 'testing.iconPassed' }, reconnecting: { icon: 'debug-disconnect', color: 'disabledForeground' }, paused: { icon: 'debug-pause', color: 'disabledForeground' }, error: { icon: 'warning', color: 'testing.iconFailed' } }[f.state];
+      return {
+        label: `${f.port} -> localhost:${f.localPort}`,
+        description: f.note ?? (f.connections ? users : 'forwarding'),
+        tooltip: `Port ${f.port} of the sandbox is at http://localhost:${f.localPort}, for programs on this computer only.\n${f.note ? `${f.note[0]?.toUpperCase()}${f.note.slice(1)}. ` : ''}${users} now.`,
+        ...look,
+        collapsible: false,
+      };
+    }
+    case 'listening':
+      return { label: String(node.port), description: 'open in the box, not forwarded', tooltip: `A program in the sandbox listens on ${node.port}. Forward it to reach it at localhost on this computer.`, icon: 'circle-outline', collapsible: false };
     case 'port':
       return {
         label: `Port ${node.exposure.port}`,

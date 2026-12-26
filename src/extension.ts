@@ -14,9 +14,11 @@ import { FILE_SCHEME, SandboxFileSystem } from './fs';
 import { checkOrigin } from './urls';
 import { registerRunHere, Runner } from './run';
 import { registerRemote } from './remote';
+import { registerPorts, type Ports } from './ports/ui';
 import { registerConnect } from './connect/ui';
 
 let app: App | undefined;
+let ports: Ports | undefined;
 
 interface McpApi {
   registerMcpServerDefinitionProvider(id: string, provider: unknown): vscode.Disposable;
@@ -57,8 +59,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const runner = new Runner(app);
   const a = app;
   a.folderBox = (client) => runner.folderBox(client);
+  const forwarded = registerPorts(app, runner);
+  ports = forwarded.ports;
   context.subscriptions.push(
     app,
+    ...forwarded.disposables,
     treeView,
     // A sandbox's files are a file system of the editor: open, edit and save back, create, rename, delete.
     vscode.workspace.registerFileSystemProvider(FILE_SCHEME, new SandboxFileSystem(() => a.client(), () => a.tree.refresh()), { isCaseSensitive: true }),
@@ -73,6 +78,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await app.start();
 }
 
-export function deactivate(): void {
+/** The editor waits a few seconds for this: ports this window opened are closed on the server too. */
+export async function deactivate(): Promise<void> {
+  const p = ports;
+  ports = undefined;
+  await p?.close();
   app = undefined;
 }

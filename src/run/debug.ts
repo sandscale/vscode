@@ -7,6 +7,7 @@
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { portsOf } from '../ports/declared';
 import { runCommandFor, shq } from '../project';
 import { cwdOf, envOf, inside, refusedLine, vaultOf } from './commandline';
 import type { Runner, RunSink, RunSpec } from './runner';
@@ -23,6 +24,7 @@ export interface LaunchConfig {
   env?: unknown;
   vault?: unknown;
   template?: unknown;
+  ports?: unknown;
 }
 
 const SNIPPET: vscode.DebugConfiguration = { type: DEBUG_TYPE, request: 'launch', name: 'Run in Sandscale', program: '${file}', args: [], cwd: '${workspaceFolder}' };
@@ -51,6 +53,7 @@ export function launchSpec(config: LaunchConfig, folder: vscode.WorkspaceFolder,
       command: [command, ...args.map(shq)].join(' '),
       title: config.name || path.posix.basename(rel ?? 'run'),
       env,
+      ports: portsOf(config.ports),
       ...(languageId ? { languageId } : {}),
       ...(cwd ? { cwd } : {}),
       ...(vault.length ? { vault } : {}),
