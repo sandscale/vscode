@@ -7,6 +7,7 @@
 import type { CommandInfo, FileEntry, Lease, LeaseRun, PortExposure, PreviewLink, ProcessInfo, Sandbox, Snapshot, Template, Workspace } from '@sandscale/sdk';
 
 import type { ForwardView } from './ports/forwards';
+import { connectionString } from './ports/services';
 
 export type SectionName = 'sandboxes' | 'workspaces' | 'workstations' | 'leases' | 'more' | 'snapshots' | 'templates' | 'vault';
 
@@ -159,6 +160,7 @@ function contextOfNode(node: Node): string {
       break;
     case 'forward':
       a.push('forwarded');
+      if (node.forward.service && node.forward.service.kind !== 'http' && node.forward.service.kind !== 'https') a.push('database');
       break;
     case 'listening':
       a.push('listening');
@@ -426,9 +428,9 @@ function presentNode(node: Node, now: number): Presentation {
       const users = f.connections === 1 ? '1 connection' : `${f.connections} connections`;
       const look = { forwarding: { icon: 'plug', color: 'testing.iconPassed' }, reconnecting: { icon: 'debug-disconnect', color: 'disabledForeground' }, paused: { icon: 'debug-pause', color: 'disabledForeground' }, error: { icon: 'warning', color: 'testing.iconFailed' } }[f.state];
       return {
-        label: `${f.port} -> localhost:${f.localPort}`,
+        label: f.service ? `${f.service.name}  localhost:${f.localPort}` : `${f.port} -> localhost:${f.localPort}`,
         description: f.note ?? (f.connections ? users : 'forwarding'),
-        tooltip: `Port ${f.port} of the sandbox is at http://localhost:${f.localPort}, for programs on this computer only.\n${f.note ? `${f.note[0]?.toUpperCase()}${f.note.slice(1)}. ` : ''}${users} now.`,
+        tooltip: `${f.service ? `${connectionString(f.service, f.localPort)}\n` : ''}Port ${f.port} of the sandbox is at localhost:${f.localPort}, for programs on this computer only.${f.shared ? ' Carried by another window or the Sandscale CLI.' : ''}\n${f.note ? `${f.note[0]?.toUpperCase()}${f.note.slice(1)}. ` : ''}${users} now.`,
         ...look,
         collapsible: false,
       };

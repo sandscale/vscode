@@ -13,6 +13,8 @@ import { boxGone } from '../run/runner';
 import { openSocket } from '../websocket';
 import { MAX_PORTS } from './declared';
 import { Forwarder, PROTOCOL, stateAfter, type ForwardState } from './forward';
+import { Registry } from './registry';
+import type { Described } from './services';
 
 export interface BoxRef {
   id: string;
@@ -29,7 +31,14 @@ export interface ForwardView {
   /** What there is to say beyond the state. */
   note?: string;
   connections: number;
+  /** What listens there, when it is known. */
+  service?: Described;
+  /** Carried by another window or by the Sandscale CLI on this computer. */
+  shared?: boolean;
 }
+
+/** The longest exposure the default port policy allows. */
+const LONGEST_SECONDS = 8 * 3600;
 
 interface Entry extends ForwardView {
   box: BoxRef;
@@ -41,6 +50,9 @@ interface Entry extends ForwardView {
   runs: number;
   forwarder: Forwarder;
   renewing?: Promise<void>;
+  /** The end of the exposure (ms) and how long it was asked for (s), when known. */
+  expiresAt?: number;
+  ttl?: number;
 }
 
 export interface ForwardsDeps {
@@ -50,6 +62,8 @@ export interface ForwardsDeps {
   /** How often sandboxes with forwarded ports are looked at (default 20 s). */
   watchMs?: number;
   lingerMs?: number;
+  /** Where forwards of this computer are recorded (default ~/.sandscale). */
+  registry?: Registry;
 }
 
 const enc = encodeURIComponent;
@@ -66,7 +80,24 @@ export class Forwards implements vscode.Disposable {
   private timer?: ReturnType<typeof setInterval>;
   private closing = false;
 
-  constructor(private readonly deps: ForwardsDeps) {}
+  private readonly registry: Registry;
+
+  constructor(private readonly deps: ForwardsDeps) {
+    this.registry = deps.registry ?? new Registry();
+  }
+
+  get all(): (ForwardView & { box: BoxRef })[] {
+    return [...this.entries.values()];
+  }
+
+  /** Forwards a service of a box that runs: it stays until the box ends or a person disconnects it. */
+  async connect(box: BoxRef, service: Described): Promise<ForwardView> {
+    const e = await this.ensure(box, service.port);
+    e.asked = true;
+    e.service = service;
+    this.changed.fire(box.id);
+    return e;
+  }
 
   of(boxId: string): ForwardView[] {
     return [...this.entries.values()].filter((e) => e.box.id === boxId).sort((a, b) => a.port - b.port);
@@ -103,16 +134,23 @@ export class Forwards implements vscode.Disposable {
 
   private async start(id: string, box: BoxRef, port: number): Promise<Entry> {
     const client = this.need();
-    const { exposure, own } = await this.expose(client, box, port);
+    const there = await this.registry.holder(box.id, port);
+    const { exposure, own, expiresAt, ttl } = there ? { exposure: { id: '' } as PortExposure, own: false, expiresAt: undefined, ttl: undefined } : await this.expose(client, box, port);
     const forwarder = new Forwarder({
       port,
       open: () => this.open(entry),
       onChange: (what) => this.note(entry, what),
       ...(this.deps.lingerMs !== undefined ? { lingerMs: this.deps.lingerMs } : {}),
     });
-    const entry: Entry = { id, box, port, localPort: 0, state: 'forwarding', connections: 0, exposure, own, asked: false, runs: 0, forwarder };
+    const entry: Entry = { id, box, port, localPort: 0, state: 'forwarding', connections: 0, exposure, own, asked: false, runs: 0, forwarder, ...(expiresAt ? { expiresAt } : {}), ...(ttl ? { ttl } : {}) };
     try {
-      entry.localPort = await forwarder.start();
+      if (there) {
+        entry.shared = true;
+        entry.localPort = there.port;
+      } else {
+        entry.localPort = await forwarder.start();
+        await this.registry.claim(box.id, port, entry.localPort);
+      }
       if (this.closing) throw new Error('This window is closing.');
     } catch (e) {
       await forwarder.close();
@@ -131,12 +169,66 @@ export class Forwards implements vscode.Disposable {
     return c;
   }
 
-  private async expose(client: Sandscale, box: BoxRef, port: number): Promise<{ exposure: PortExposure; own: boolean }> {
+  private async post(client: Sandscale, box: BoxRef, port: number, ttl: number) {
+    const raw = await client.transport.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/sandbox/instances/${enc(box.id)}/ports`,
+      json: { port, ...(ttl ? { ttl_seconds: ttl } : {}) },
+      ...reg(box),
+    });
+    if (typeof raw.id !== 'string' || !raw.id) throw new Error('Sandscale did not name the port exposure.');
+    const expiresAt = Date.parse(String(raw.expires_at ?? '')) || undefined;
+    return { exposure: { id: raw.id, port } as PortExposure, expiresAt };
+  }
+
+  private async expose(client: Sandscale, box: BoxRef, port: number): Promise<{ exposure: PortExposure; own: boolean; expiresAt: number | undefined; ttl: number | undefined }> {
     // The server answers the open exposure when there is one, so what was open is read first. When
     // that cannot be read, the exposure counts as someone else's and is left open at the end.
     const before = await client.sandboxes.listPorts(box.id, reg(box)).catch(() => undefined);
-    const exposure = await client.sandboxes.exposePort(box.id, port, reg(box));
-    return { exposure, own: before !== undefined && !before.some((p) => p.id === exposure.id) };
+    let ttl = LONGEST_SECONDS;
+    let r;
+    try {
+      r = await this.post(client, box, port, ttl);
+    } catch (e) {
+      // The organization's policy allows a shorter time only: its default.
+      if (!/ttl_seconds/.test((e as Error).message)) throw e;
+      ttl = 0;
+      r = await this.post(client, box, port, ttl);
+    }
+    return { exposure: r.exposure, own: before !== undefined && !before.some((p) => p.id === r.exposure.id), expiresAt: r.expiresAt, ttl: ttl || undefined };
+  }
+
+  /** Moves the end of an exposure on past half its time. A server that cannot answers the same end. */
+  private async renew(e: Entry): Promise<void> {
+    if (e.shared || !e.expiresAt || !e.ttl || e.expiresAt - Date.now() > (e.ttl * 1000) / 2) return;
+    try {
+      const r = await this.post(this.need(), e.box, e.port, e.ttl);
+      if (r.exposure.id !== e.exposure.id) {
+        e.exposure = r.exposure;
+        e.own = true;
+      }
+      if (r.expiresAt && r.expiresAt > e.expiresAt + 30_000) e.expiresAt = r.expiresAt;
+      else if (e.expiresAt - Date.now() < 15 * 60_000) e.note = `open connections are cut at ${new Date(e.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    } catch (err) {
+      this.deps.log(`port ${e.port} of ${e.box.id} was not extended: ${errorLine(err)}`);
+    }
+  }
+
+  /** The window that carried a shared forward is gone: this one takes the port. */
+  private async takeOver(e: Entry): Promise<void> {
+    if (await this.registry.holder(e.box.id, e.port)) return;
+    try {
+      const next = await this.expose(this.need(), e.box, e.port);
+      e.localPort = await e.forwarder.start();
+      e.exposure = next.exposure;
+      e.own = next.own;
+      if (next.expiresAt) e.expiresAt = next.expiresAt;
+      if (next.ttl) e.ttl = next.ttl;
+      e.shared = false;
+      await this.registry.claim(e.box.id, e.port, e.localPort);
+    } catch (err) {
+      this.deps.log(`port ${e.port} of ${e.box.id}: ${errorLine(err)}`);
+    }
   }
 
   /** The WebSocket of one connection; an exposure that ended meanwhile (its time was up) is opened again. */
@@ -229,6 +321,7 @@ export class Forwards implements vscode.Disposable {
     }
     this.changed.fire(e.box.id);
     await e.forwarder.close();
+    if (!e.shared) await this.registry.release(e.box.id, e.port);
     if (close) await this.unexpose(e);
   }
 
@@ -266,6 +359,7 @@ export class Forwards implements vscode.Disposable {
         const own = () => [...this.entries.values()].filter((e) => e.box.id === box.id);
         try {
           const { status } = await client.sandboxes.get(box.id, reg(box));
+          if (status === 'running') for (const e of own()) await (e.shared ? this.takeOver(e) : this.renew(e));
           for (const e of own()) {
             if (OVER.has(status)) void this.remove(e, false);
             else if (PAUSED.has(status)) this.set(e, 'paused', 'the sandbox is paused');

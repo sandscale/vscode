@@ -12,8 +12,8 @@ opens Sandscale's sign-in; when you are back, the view lists your boxes. In a re
 where no browser can reach this machine, choose **Sign in with a code** and enter the code on the
 page that opens.
 
-The extension keeps your sign-in in the editor's secret storage (your system keychain) and nothing
-else on disk. **Sandscale: Sign Out** ends the sign-in on the server too.
+The extension keeps your sign-in in the editor's secret storage (your system keychain) and writes no
+credential to disk. **Sandscale: Sign Out** ends the sign-in on the server too.
 
 ## The Sandscale view
 
@@ -152,7 +152,7 @@ first found). It is never needed; without it everything works as described above
 
 - Every key is optional. Your settings (`sandscale.template`, `sandscale.idleMinutes`), a task's own values and
   what you choose in **New Sandbox** win; **New Sandbox** marks each value "from devcontainer.json".
-- Nothing else in the file is used: no command, feature, mount or variable of it is run or sent. A value that
+- Apart from these and the ports and services named above, nothing else in the file is used: no command, feature, mount or variable of it is run or sent. A value that
   does not fit is left out with one line in the terminal, and Sandscale checks every start again.
 - A `network` wider than `allowlist`, and `vault`, are used only after you said so: the run stops with one line,
   you choose with **Use Project Network Setting**, and are asked again only when the value changes.
@@ -161,6 +161,25 @@ first found). It is never needed; without it everything works as described above
   **Write to devcontainer.json**. Comments and everything else in the file stay. Without a
   `devcontainer.json` the settings are copied for you instead: a file without an image does not open in Dev
   Containers. **Show Project Defaults** opens the block.
+
+## The box's services, connected by themselves
+
+When the folder's sandbox runs, its databases and services are reached at `localhost` on this computer, for you only. What is
+connected: the services the sandbox declares, those `devcontainer.json` names (`forwardPorts`, `portsAttributes`,
+`customizations.sandscale.services`) and the database of a service template. The first time you are asked; the setting
+`sandscale.connectServices` decides after that.
+
+```json
+{ "customizations": { "sandscale": { "services": [
+  { "port": 5432, "kind": "postgres", "user": "app", "database": "shop", "vault": { "path": "secret/db", "field": "password" } }
+] } } }
+```
+
+The status bar entry copies a connection string (without a password; a `vault` reference is shown as where to find it), opens a
+web service in the browser, opens PostgreSQL or MongoDB in Microsoft's PostgreSQL or MongoDB extension when installed, or
+disconnects. The forwards come back by themselves after sleep or a lost network and end with the box. In an untrusted folder
+the file is not read. One forward per port is shared between windows and the Sandscale CLI through `~/.sandscale/connect`, which
+holds process ids and local ports only.
 
 ## Sandbox ports on localhost
 

@@ -10,6 +10,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { createScanner, parse, type ParseError, SyntaxKind } from 'jsonc-parser';
 import type { VaultEnvRef } from '@sandscale/sdk';
+import { projectServices, type ProjectServices } from '../ports/services';
 import { secretWarning, vaultRef } from '../wizard';
 
 export const MAX_PORTS = 32;
@@ -40,6 +41,8 @@ export interface ProjectFile {
   ignored: string[];
   /** Why the whole file could not be used. */
   problem?: string;
+  /** What `forwardPorts`, `portsAttributes` and `customizations.sandscale` name: where to connect. */
+  connect?: ProjectServices;
   /** Other devcontainer.json files of the folder, which are not used. */
   others: string[];
 }
@@ -186,5 +189,5 @@ export async function readProject(root: string): Promise<ProjectFile | undefined
   }
   const json = parseJsonc(out.text);
   if (!isObject(json)) return { ...out, problem: 'it is not valid JSON' };
-  return { ...out, ...validate(own(own(json, 'customizations'), 'sandscale')) };
+  return { ...out, connect: projectServices(json), ...validate(own(own(json, 'customizations'), 'sandscale')) };
 }

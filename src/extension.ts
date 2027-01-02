@@ -17,6 +17,7 @@ import { registerRemote, RemoteOpener } from './remote';
 import { registerOpen } from './open/ui';
 import { registerDefaults } from './defaults/ui';
 import { registerPorts, type Ports } from './ports/ui';
+import { registerServices } from './ports/connect';
 import { registerConnect } from './connect/ui';
 
 let app: App | undefined;
@@ -68,6 +69,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<unknow
   context.subscriptions.push(
     app,
     ...forwarded.disposables,
+    ...registerServices(app, forwarded.ports, context.globalState).disposables,
     treeView,
     // A sandbox's files are a file system of the editor: open, edit and save back, create, rename, delete.
     vscode.workspace.registerFileSystemProvider(FILE_SCHEME, new SandboxFileSystem(() => a.client(), () => a.tree.refresh()), { isCaseSensitive: true }),

@@ -17,6 +17,7 @@ import { safeLink } from '../urls';
 import { declaredPorts, MAX_PORTS } from './declared';
 import { Detector, worthSaying } from './detect';
 import { Forwards, type BoxRef, type ForwardView } from './forwards';
+import { connectionString } from './services';
 
 const boxRef = (b: Sandbox): BoxRef => ({ id: b.id, ...(b.name ? { name: b.name } : {}), ...(b.region ? { region: b.region } : {}) });
 const local = (f: ForwardView) => `http://localhost:${f.localPort}`;
@@ -189,8 +190,9 @@ export function registerPorts(app: App, runner: Runner): { ports: Ports; disposa
     reg('sandscale.copyForward', async (node: Node) => {
       const f = entry(node);
       if (!f) return;
-      await vscode.env.clipboard.writeText(local(f));
-      say(`${local(f)} copied`);
+      const text = f.service ? connectionString(f.service, f.localPort) : local(f);
+      await vscode.env.clipboard.writeText(text);
+      say(`${text} copied`);
     }),
     reg('sandscale.stopForward', async (node: Node) => {
       const f = entry(node);
