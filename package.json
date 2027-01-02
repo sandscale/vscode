@@ -442,7 +442,7 @@
       },
       {
         "command": "sandscale.copyForward",
-        "title": "Copy local address",
+        "title": "Copy connection string",
         "category": "Sandscale",
         "icon": "$(copy)"
       },
@@ -702,6 +702,24 @@
         "title": "Retry snapshot",
         "category": "Sandscale",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "sandscale.services",
+        "title": "Connected Services...",
+        "category": "Sandscale",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "sandscale.connectBox",
+        "title": "Connect to Services",
+        "category": "Sandscale",
+        "icon": "$(database)"
+      },
+      {
+        "command": "sandscale.openDatabase",
+        "title": "Open in Database Extension",
+        "category": "Sandscale",
+        "icon": "$(database)"
       }
     ],
     "menus": {
@@ -1125,7 +1143,7 @@
         },
         {
           "command": "sandscale.openForward",
-          "when": "view == sandscale.resources && viewItem =~ /\\bforwarded\\b/",
+          "when": "view == sandscale.resources && viewItem =~ /\\bforwarded\\b/ && !(viewItem =~ /\\bdatabase\\b/)",
           "group": "inline@1"
         },
         {
@@ -1145,7 +1163,7 @@
         },
         {
           "command": "sandscale.openForward",
-          "when": "view == sandscale.resources && viewItem =~ /\\bforwarded\\b/",
+          "when": "view == sandscale.resources && viewItem =~ /\\bforwarded\\b/ && !(viewItem =~ /\\bdatabase\\b/)",
           "group": "1_open@1"
         },
         {
@@ -1162,6 +1180,21 @@
           "command": "sandscale.stopForward",
           "when": "view == sandscale.resources && viewItem =~ /\\bforwarded\\b/",
           "group": "9_danger@1"
+        },
+        {
+          "command": "sandscale.connectBox",
+          "when": "view == sandscale.resources && viewItem =~ /\\bforwards\\b/",
+          "group": "inline@0"
+        },
+        {
+          "command": "sandscale.openDatabase",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdatabase\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "sandscale.openDatabase",
+          "when": "view == sandscale.resources && viewItem =~ /\\bdatabase\\b/",
+          "group": "1_open@1"
         }
       ],
       "editor/title/run": [
@@ -1491,6 +1524,10 @@
         {
           "command": "sandscale.stopForward",
           "when": "false"
+        },
+        {
+          "command": "sandscale.openDatabase",
+          "when": "false"
         }
       ]
     },
@@ -1610,6 +1647,12 @@
           ],
           "markdownDescription": "Where **Open Desktop** shows the desktop.",
           "scope": "application"
+        },
+        "sandscale.connectServices": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "When the folder's sandbox runs, reach its databases and services at `localhost` on this computer by itself. Asked once before the first time unless you set this."
         }
       }
     }

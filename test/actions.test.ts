@@ -487,6 +487,7 @@ describe('the manifest and the view agree', () => {
     { kind: 'group', group: 'processes', box: b },
     { kind: 'group', group: 'forwards', box: b },
     { kind: 'forward', box: b, forward: { id: 'b:3000', port: 3000, localPort: 3000, state: 'forwarding', connections: 0 } },
+    { kind: 'forward', box: b, forward: { id: 'b:5432', port: 5432, localPort: 5432, state: 'forwarding', connections: 0, service: { name: 'postgres', port: 5432, kind: 'postgres' } } },
     { kind: 'listening', box: b, port: 8080 },
     { kind: 'file', box: b, entry: { name: 'd', path: '/workspace/d', isDir: true } },
     { kind: 'file', box: b, entry: { name: 'f', path: '/workspace/f', isDir: false } },

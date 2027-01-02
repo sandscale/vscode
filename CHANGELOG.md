@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The box's services connect by themselves.** When the folder's sandbox runs, the services it declares, the ports of
+  `forwardPorts` and `customizations.sandscale.services` in `devcontainer.json`, and the database of a service template are
+  reached at `localhost`. You are asked once; `sandscale.connectServices` turns it on or off. The status bar lists them: copy
+  the connection string (never with a password), open a web service in the browser, hand PostgreSQL or MongoDB to Microsoft's
+  PostgreSQL or MongoDB extension, or disconnect. This replaces "never forwarded by itself" for declared services only; a
+  port a program merely opens is still offered, not forwarded.
+- **One forward per port.** Windows, and the Sandscale CLI, share a forward through `~/.sandscale/connect` (process id and
+  address only). An exposure is now asked for as long as your organization's policy allows and moved on while you use it.
 - **What a folder asks for waits for your yes.** Vault secrets named by a task, and the settings
   `sandscale.tests.command`, `sandscale.tests.shards` and `sandscale.idleMinutes` when they come from the
   folder's `.vscode/settings.json`, are shown once and used only after you allow that exact value.

@@ -89,6 +89,8 @@ export class App implements vscode.Disposable {
   mcpChanged?: () => void;
   /** Set by Run in Sandscale: the open folder's sandbox. */
   folderBox?: (client: Sandscale) => Promise<Sandbox | undefined>;
+  /** Set by the connected services: the folder's sandbox was seen. */
+  folderBoxSeen?: (box: Sandbox) => void;
   /** Set by the forwarded ports: a terminal of this window opened in a sandbox. */
   terminalOpened?: (terminal: vscode.Terminal, box: { id: string; region?: string }) => void;
   /** Set by the forwarded ports: a background process this window started. */
@@ -221,6 +223,7 @@ export class App implements vscode.Disposable {
       this.notices = notices;
       if (this.offline) this.log('Sandscale can be reached again.');
       this.offline = false;
+      if (box) this.folderBoxSeen?.(box);
       const s = statusText(caps, notices.length);
       const b = box ? boxStatus(box) : undefined;
       this.shownBox = b ? box : undefined;

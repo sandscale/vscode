@@ -255,6 +255,7 @@ export class Runner {
     out.line(dim(`In ${boxLine(record)}`));
     if (spec.upload !== false) await this.first(client, folder, key, box, out, cancelled);
     this.app.tree.refresh();
+    this.app.folderBoxSeen?.(record);
     return { box, record };
   }
 

@@ -176,6 +176,8 @@ export class MockSandscale {
 
   /** Ports of sandboxes that really answer: the sandbox's port and the one of this computer behind it. */
   readonly behind = new Map<number, number>();
+  /** What a sandbox declares it offers on its private network. */
+  readonly services = new Map<string, { name: string; port: number }[]>();
   exposures: { id: string; box: string; port: number; status: string }[] = [];
   links: Json[] = [];
   visibilities = ['team'];
@@ -227,6 +229,7 @@ export class MockSandscale {
 
   private ports(id: string, m: string, rest: string, body: Buffer, res: ServerResponse): boolean {
     const mine = () => this.exposures.filter((e) => e.box === id && e.status === 'open').map((e) => ({ id: e.id, instance_id: id, port: e.port, status: e.status }));
+    if (rest === '/services' && m === 'GET') return this.json(res, 200, { sandbox_id: id, services: this.services.get(id) ?? [], reaches: [] }), true;
     if (rest === '/ports' && m === 'GET' && mine().length) return this.json(res, 200, { ports: mine() }), true;
     if (rest === '/ports' && m === 'POST') {
       if (this.refuseExpose) return this.json(res, this.refuseExpose.status, { error: { code: this.refuseExpose.code, message: this.refuseExpose.message } }), true;
